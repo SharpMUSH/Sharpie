@@ -147,6 +147,15 @@ public class LimitsTests
 	}
 
 	[Test]
+	public async Task PricesHaikuHigherOverAHundredThousandPromptTokens()
+	{
+		var haiku = ModelPrices.For("claude-haiku-5-5");
+
+		await Assert.That(haiku.Cost(100_000, 0, 0, 0, 0)).IsEqualTo(0.01m);
+		await Assert.That(haiku.Cost(1_000, 0, 0, 0, 100_000)).IsEqualTo(0.0055m);
+	}
+
+	[Test]
 	public async Task PricesAnHourOfCacheAtTwiceTheInput()
 	{
 		var opus = ModelPrices.For("claude-opus-5-5");
