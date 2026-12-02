@@ -129,52 +129,138 @@ public static partial class MarkdownPage
 
 	private static string Clean(string body)
 	{
-		body = HtmlComment().Replace(body, "");
+		var lines = body.Split('\n');
+		var imported = ImportedComponents(lines);
 		var output = new StringBuilder(body.Length);
-		var inFence = false;
-		foreach (var raw in body.Split('\n'))
+		var prose = new StringBuilder();
+		Fence? fence = null;
+
+		void FlushProse()
 		{
-			var line = raw;
-			if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
+			foreach (var raw in HtmlComment().Replace(prose.ToString(), "").Split('\n'))
 			{
-				inFence = !inFence;
-				output.Append(line).Append('\n');
-				continue;
+				if (MdxStatement().IsMatch(raw))
+				{
+					continue;
+				}
+
+				var line = Tag().Replace(raw, match => IsMarkupTag(match.Groups["name"].Value, imported)
+					? match.Groups["name"].Value.Equals("br", StringComparison.OrdinalIgnoreCase) ? "\n" : ""
+					: match.Value);
+				output.Append(line.TrimEnd()).Append('\n');
 			}
 
-			if (inFence)
-			{
-				output.Append(line).Append('\n');
-				continue;
-			}
-
-			if (MdxStatement().IsMatch(line))
-			{
-				continue;
-			}
-
-			line = Tag().Replace(line, match => IsMarkupTag(match.Groups["name"].Value)
-				? match.Groups["name"].Value.Equals("br", StringComparison.OrdinalIgnoreCase) ? "\n" : ""
-				: match.Value);
-			output.Append(line.TrimEnd()).Append('\n');
+			prose.Clear();
 		}
 
+		foreach (var line in lines)
+		{
+			if (fence is { } open)
+			{
+				output.Append(line).Append('\n');
+				if (open.ClosedBy(line))
+				{
+					fence = null;
+				}
+
+				continue;
+			}
+
+			if (Fence.OpenedBy(line) is { } opened)
+			{
+				FlushProse();
+				fence = opened;
+				output.Append(line).Append('\n');
+				continue;
+			}
+
+			prose.Append(line).Append('\n');
+		}
+
+		FlushProse();
 		return BlankRuns().Replace(output.ToString(), "\n\n").Trim();
 	}
 
+	/// <summary>The components a page imports, from its <c>import</c> lines outside code blocks.</summary>
+	private static HashSet<string> ImportedComponents(string[] lines)
+	{
+		var names = new HashSet<string>(StringComparer.Ordinal);
+		Fence? fence = null;
+		foreach (var line in lines)
+		{
+			if (fence is { } open)
+			{
+				fence = open.ClosedBy(line) ? null : open;
+				continue;
+			}
+
+			fence = Fence.OpenedBy(line);
+			if (fence is not null)
+			{
+				continue;
+			}
+
+			var import = ImportStatement().Match(line);
+			if (!import.Success)
+			{
+				continue;
+			}
+
+			foreach (var name in ImportName().Matches(import.Groups["names"].Value).Select(m => m.Value))
+			{
+				names.Add(name);
+			}
+		}
+
+		return names;
+	}
+
 	/// <summary>
-	/// HTML tags and PascalCase MDX components are markup. Anything else in angle brackets, such as
+	/// HTML tags and the MDX components a page imports are markup. Anything else in angle brackets, such as
 	/// <c>&lt;OOC&gt;</c> or <c>&lt;Exit&gt;</c> in a help example, is text the reader should see.
 	/// </summary>
-	private static bool IsMarkupTag(string name) =>
-		HtmlTags.Contains(name) || (name.Length > 1 && char.IsUpper(name[0]) && char.IsLower(name[1]));
+	private static bool IsMarkupTag(string name, HashSet<string> imported) =>
+		HtmlTags.Contains(name) || imported.Contains(name.Split('.')[0]);
+
+	/// <summary>A fenced code block: its mark (backtick or tilde) and how many of them opened it.</summary>
+	private readonly record struct Fence(char Mark, int Length)
+	{
+		public static Fence? OpenedBy(string line)
+		{
+			var trimmed = line.TrimStart();
+			if (trimmed.Length < 3 || (trimmed[0] != '`' && trimmed[0] != '~'))
+			{
+				return null;
+			}
+
+			var run = Run(trimmed, trimmed[0]);
+			return run >= 3 ? new Fence(trimmed[0], run) : null;
+		}
+
+		public bool ClosedBy(string line)
+		{
+			var trimmed = line.Trim();
+			return trimmed.Length >= Length && Run(trimmed, Mark) == trimmed.Length;
+		}
+
+		private static int Run(string text, char mark)
+		{
+			var run = 0;
+			while (run < text.Length && text[run] == mark)
+			{
+				run++;
+			}
+
+			return run;
+		}
+	}
 
 	private static List<DocSection> Split(string clean)
 	{
 		var sections = new List<DocSection>();
 		var heading = "";
 		var current = new StringBuilder();
-		var inFence = false;
+		Fence? fence = null;
 
 		void Flush()
 		{
@@ -189,19 +275,22 @@ public static partial class MarkdownPage
 
 		foreach (var line in clean.Split('\n'))
 		{
-			if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
+			if (fence is { } open)
 			{
-				inFence = !inFence;
+				fence = open.ClosedBy(line) ? null : open;
+				current.Append(line).Append('\n');
+				continue;
 			}
 
-			if (!inFence && (line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal)))
+			fence = Fence.OpenedBy(line);
+			if (fence is null && (line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal)))
 			{
 				Flush();
 				heading = line.TrimStart('#').Trim();
 				continue;
 			}
 
-			if (!inFence && line.StartsWith("# ", StringComparison.Ordinal) && sections.Count == 0 && current.Length == 0)
+			if (fence is null && line.StartsWith("# ", StringComparison.Ordinal) && sections.Count == 0 && current.Length == 0)
 			{
 				continue;
 			}
@@ -240,6 +329,12 @@ public static partial class MarkdownPage
 
 	[GeneratedRegex(@"^\s*(import|export)\s.+$")]
 	private static partial Regex MdxStatement();
+
+	[GeneratedRegex(@"^\s*import\s+(?<names>.+?)\s+from\s")]
+	private static partial Regex ImportStatement();
+
+	[GeneratedRegex(@"(?<![\w$])[A-Z][A-Za-z0-9_]*(?![\w$])")]
+	private static partial Regex ImportName();
 
 	[GeneratedRegex(@"</?(?<name>[A-Za-z][A-Za-z0-9.]*)(\s[^<>]*)?/?>")]
 	private static partial Regex Tag();

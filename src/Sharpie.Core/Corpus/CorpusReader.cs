@@ -22,7 +22,8 @@ public static class CorpusReader
 			var fallbackTitle = Path.GetFileNameWithoutExtension(relative);
 			if (fallbackTitle is "README" or "SKILL" or "index")
 			{
-				fallbackTitle = Path.GetFileName(Path.GetDirectoryName(relative)) ?? fallbackTitle;
+				var parentName = Path.GetFileName(Path.GetDirectoryName(relative));
+				fallbackTitle = string.IsNullOrEmpty(parentName) ? fallbackTitle : parentName;
 			}
 
 			var page = MarkdownPage.Parse(source.UrlFor(relative), source.Name, fallbackTitle, File.ReadAllText(file),

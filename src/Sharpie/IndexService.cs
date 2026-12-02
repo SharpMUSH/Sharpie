@@ -9,7 +9,7 @@ namespace Sharpie;
 /// Keeps a shallow checkout of each public docs repository and rebuilds the search index from them at start
 /// and on a timer.
 /// </summary>
-public sealed class IndexService(IOptions<SharpieOptions> options, ILogger<IndexService> logger) : BackgroundService
+public sealed class IndexService(IOptions<SharpieOptions> options, TimeProvider time, ILogger<IndexService> logger) : BackgroundService
 {
 	private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -31,20 +31,35 @@ public sealed class IndexService(IOptions<SharpieOptions> options, ILogger<Index
 			ready.TrySetResult();
 		}
 
-		using var timer = new PeriodicTimer(TimeSpan.FromHours(options.Value.IndexRefreshHours));
-		do
+		// Until a first index exists Sharpie cannot answer at all, so a failed first build is retried soon,
+		// waiting twice as long each time up to half an hour, instead of at the next scheduled refresh.
+		var retry = TimeSpan.FromMinutes(1);
+		while (!await TryRefreshAsync(stopping) && !Index.Exists)
 		{
-			try
-			{
-				await RefreshAsync(stopping);
-				ready.TrySetResult();
-			}
-			catch (Exception e) when (e is not OperationCanceledException)
-			{
-				logger.LogError(e, "Refreshing the docs index failed; keeping the previous index");
-			}
+			await Task.Delay(retry, time, stopping);
+			retry = TimeSpan.FromTicks(Math.Min(retry.Ticks * 2, TimeSpan.FromMinutes(30).Ticks));
 		}
-		while (await timer.WaitForNextTickAsync(stopping));
+
+		using var timer = new PeriodicTimer(TimeSpan.FromHours(options.Value.IndexRefreshHours), time);
+		while (await timer.WaitForNextTickAsync(stopping))
+		{
+			await TryRefreshAsync(stopping);
+		}
+	}
+
+	private async Task<bool> TryRefreshAsync(CancellationToken stopping)
+	{
+		try
+		{
+			await RefreshAsync(stopping);
+			ready.TrySetResult();
+			return true;
+		}
+		catch (Exception e) when (e is not OperationCanceledException)
+		{
+			logger.LogError(e, "Refreshing the docs index failed; keeping the previous index");
+			return false;
+		}
 	}
 
 	private async Task RefreshAsync(CancellationToken stopping)

@@ -145,10 +145,15 @@ public sealed partial class DocsIndex(string path)
 		return hits;
 	}
 
-	/// <summary>A whole page as plain text, or null when no page has that address.</summary>
+	/// <summary>
+	/// A page as plain text, or null when no page has that address. An address with a <c>#fragment</c> naming
+	/// one of the page's sections starts at that section, so a long page's later parts can be read.
+	/// </summary>
 	public string? ReadPage(string url)
 	{
-		var bare = url.Split('#')[0].Trim();
+		var parts = url.Trim().Split('#', 2);
+		var bare = parts[0];
+		var fragment = parts.Length > 1 ? parts[1] : "";
 		using var connection = Open(Path, SqliteOpenMode.ReadOnly);
 		using var pageCommand = Command(connection, "SELECT url, title, help FROM pages WHERE url = $url OR url = $slash");
 		Bind(pageCommand, ("$url", bare), ("$slash", bare.EndsWith('/') ? bare : bare + "/"));
@@ -167,26 +172,39 @@ public sealed partial class DocsIndex(string path)
 			text.Append("In game: help ").Append(pageReader.GetString(2)).Append('\n');
 		}
 
-		using var sections = Command(connection, "SELECT heading, text, help FROM sections WHERE url = $url ORDER BY ordinal");
-		Bind(sections, ("$url", pageUrl));
-		using var reader = sections.ExecuteReader();
-		while (reader.Read())
+		var sections = new List<(string Heading, string Anchor, string Text, string? Help)>();
+		using (var command = Command(connection, "SELECT heading, anchor, text, help FROM sections WHERE url = $url ORDER BY ordinal"))
 		{
-			var heading = reader.GetString(0);
+			Bind(command, ("$url", pageUrl));
+			using var reader = command.ExecuteReader();
+			while (reader.Read())
+			{
+				sections.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3)));
+			}
+		}
+
+		var start = fragment.Length == 0 ? -1 : sections.FindIndex(s => s.Anchor == fragment);
+		if (start > 0)
+		{
+			text.Append("[Starting at this section; read the address without #").Append(fragment).Append(" for the whole page.]\n");
+		}
+
+		foreach (var (heading, _, body, help) in sections.Skip(Math.Max(start, 0)))
+		{
 			if (heading.Length > 0)
 			{
 				text.Append("\n## ").Append(heading).Append('\n');
-				if (!reader.IsDBNull(2) && reader.GetString(2) != heading)
+				if (help is not null && help != heading)
 				{
-					text.Append("In game: help ").Append(reader.GetString(2)).Append('\n');
+					text.Append("In game: help ").Append(help).Append('\n');
 				}
 			}
 
-			text.Append('\n').Append(reader.GetString(1)).Append('\n');
+			text.Append('\n').Append(body).Append('\n');
 			if (text.Length > MaxPageCharacters)
 			{
 				text.Length = MaxPageCharacters;
-				text.Append("\n[The page continues; search for a narrower part of it.]");
+				text.Append("\n[The page continues; read it again from a later section's #address, or search for that part.]");
 				break;
 			}
 		}
@@ -201,7 +219,6 @@ public sealed partial class DocsIndex(string path)
 	public static string MatchExpression(string query) =>
 		string.Join(" OR ", Word().Matches(query)
 			.Select(m => m.Value.ToLowerInvariant())
-			.Where(w => w.Length > 1 || char.IsDigit(w[0]))
 			.Distinct()
 			.Take(24)
 			.Select(w => $"\"{w}\""));

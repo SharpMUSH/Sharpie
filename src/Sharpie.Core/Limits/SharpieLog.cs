@@ -35,6 +35,7 @@ public sealed class SharpieLog
 			CREATE INDEX IF NOT EXISTS answers_message ON answers(message);
 			CREATE TABLE IF NOT EXISTS spend(at TEXT NOT NULL, cost TEXT NOT NULL);
 			CREATE TABLE IF NOT EXISTS askers(thread INTEGER PRIMARY KEY, member INTEGER NOT NULL);
+			CREATE TABLE IF NOT EXISTS handed_over(thread INTEGER PRIMARY KEY, at TEXT NOT NULL);
 			CREATE INDEX IF NOT EXISTS spend_at ON spend(at);
 			""";
 		command.ExecuteNonQuery();
@@ -73,6 +74,19 @@ public sealed class SharpieLog
 	}
 
 	/// <summary>Marks the answer posted as a message: <c>solved</c> or <c>wrong</c>.</summary>
+	/// <summary>Records that a post went to a person, whether or not its tag could be set.</summary>
+	public void RecordHandOver(ulong thread) =>
+		Execute("INSERT OR REPLACE INTO handed_over(thread, at) VALUES ($thread, $at)", ("$thread", (long)thread), ("$at", Stamp(time.GetUtcNow())));
+
+	public bool WasHandedOver(ulong thread)
+	{
+		using var connection = Open();
+		using var command = connection.CreateCommand();
+		command.CommandText = "SELECT 1 FROM handed_over WHERE thread = $thread";
+		Bind(command, ("$thread", (long)thread));
+		return command.ExecuteScalar() is not null;
+	}
+
 	public void SetVerdict(ulong message, string verdict) =>
 		Execute("UPDATE answers SET verdict = $verdict WHERE message = $message", ("$verdict", verdict), ("$message", (long)message));
 

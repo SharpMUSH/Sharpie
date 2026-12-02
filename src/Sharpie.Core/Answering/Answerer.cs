@@ -53,7 +53,6 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 	/// <param name="spent">Told what each model call cost as soon as it returns, so a failure later still counts.</param>
 	public async Task<Answer> AnswerAsync(string question, Func<AnswerStage, Task> progress, Action<decimal> spent, CancellationToken cancellation)
 	{
-		var prices = ModelPrices.For(options.Model);
 		var started = time.GetTimestamp();
 		var messages = new List<BetaMessageParam>
 		{
@@ -74,13 +73,18 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 
 			var response = await SendAsync(Request(messages, options.MaxTokens, cacheTail: true), cancellation);
 
-			var callCost = Cost(prices, response.Usage);
+			var callCost = Cost(options.Model, response.Usage);
 			spent(callCost);
 			cost += callCost;
 
 			if (response.StopReason == "refusal")
 			{
 				return new Answer("", handOver ?? "Claude declined to answer this question.", cost, pages);
+			}
+
+			if (response.StopReason == "max_tokens")
+			{
+				return new Answer("", handOver ?? "Sharpie's reply ran past its length limit.", cost, pages);
 			}
 
 			var assistant = new List<BetaContentBlockParam>();
@@ -149,7 +153,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 	public async Task<decimal> KeepWarmAsync(CancellationToken cancellation)
 	{
 		var response = await SendAsync(Request([new BetaUserMessageParam { Content = "warmup" }], maxTokens: 0, cacheTail: false), cancellation);
-		return Cost(ModelPrices.For(options.Model), response.Usage);
+		return Cost(options.Model, response.Usage);
 	}
 
 	private Task<BetaMessage> SendAsync(MessageCreateParams request, CancellationToken cancellation)
@@ -192,11 +196,39 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		return -1;
 	}
 
-	private static decimal Cost(ModelPrices prices, BetaUsage usage)
+	/// <summary>
+	/// What one response cost. With a server-side fallback the top-level usage covers only the attempt that
+	/// produced the message, so each attempt in <c>iterations</c> is priced at its own model's rates instead.
+	/// A declined attempt is counted too: whether it is billed depends on why it was declined, and counting it
+	/// keeps the spend limit on the safe side.
+	/// </summary>
+	public static decimal Cost(string model, BetaUsage usage)
 	{
-		var written1h = usage.CacheCreation?.Ephemeral1hInputTokens ?? 0;
-		var written5m = (usage.CacheCreationInputTokens ?? 0) - written1h;
-		return prices.Cost(usage.InputTokens, usage.OutputTokens, written5m, written1h, usage.CacheReadInputTokens ?? 0);
+		if (usage.Iterations is not { Count: > 0 } iterations)
+		{
+			return Cost(ModelPrices.For(model), usage.InputTokens, usage.OutputTokens, usage.CacheCreationInputTokens, usage.CacheCreation?.Ephemeral1hInputTokens, usage.CacheReadInputTokens);
+		}
+
+		var total = 0m;
+		foreach (var iteration in iterations)
+		{
+			if (iteration.TryPickBetaMessageIterationUsage(out var message))
+			{
+				total += Cost(ModelPrices.ForAttempt(message.Model, model), message.InputTokens, message.OutputTokens, message.CacheCreationInputTokens, message.CacheCreation?.Ephemeral1hInputTokens, message.CacheReadInputTokens);
+			}
+			else if (iteration.TryPickBetaFallbackMessageIterationUsage(out var fallback))
+			{
+				total += Cost(ModelPrices.ForAttempt(fallback.Model, model), fallback.InputTokens, fallback.OutputTokens, fallback.CacheCreationInputTokens, fallback.CacheCreation?.Ephemeral1hInputTokens, fallback.CacheReadInputTokens);
+			}
+		}
+
+		return total;
+	}
+
+	private static decimal Cost(ModelPrices prices, long input, long output, long? written, long? written1h, long? read)
+	{
+		var hour = written1h ?? 0;
+		return prices.Cost(input, output, (written ?? 0) - hour, hour, read ?? 0);
 	}
 
 	private static BetaTool Tool(string name, string description, (string Name, string Description) parameter) => new()

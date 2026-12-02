@@ -8,6 +8,8 @@ public class ReplyTextTests
 	[Arguments("https://sharpmush.com/guides/roles/", true)]
 	[Arguments("https://mush.sharpmush.com/", true)]
 	[Arguments("https://github.com/SharpMUSH/SharpMUSH/issues", true)]
+	[Arguments("https://github.com/SharpMUSH", true)]
+	[Arguments("https://github.com/SharpMUSHevil", false)]
 	[Arguments("https://github.com/someone-else/evil", false)]
 	[Arguments("https://sharpmush.com.evil.example/", false)]
 	[Arguments("http://sharpmush.com/", false)]
@@ -29,6 +31,21 @@ public class ReplyTextTests
 		var parts = ReplyText.Split("Hello.\n\nSources: https://sharpmush.com/");
 
 		await Assert.That(parts.Count).IsEqualTo(1);
+		await Assert.That(parts[0]).IsEqualTo("Hello.\n\nSources: https://sharpmush.com/");
+	}
+
+	[Test]
+	public async Task AnOpeningFenceLeavesRoomToCloseIt()
+	{
+		var text = new string('a', 1991) + "\nbbbb\n```\nx\n```";
+
+		var parts = ReplyText.Split(text);
+
+		foreach (var part in parts)
+		{
+			await Assert.That(part.Length).IsLessThanOrEqualTo(ReplyText.DiscordLimit);
+			await Assert.That(part.Split("```").Length % 2).IsEqualTo(1);
+		}
 	}
 
 	[Test]

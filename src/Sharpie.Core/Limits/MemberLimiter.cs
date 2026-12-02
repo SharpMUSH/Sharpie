@@ -1,7 +1,11 @@
 namespace Sharpie.Core.Limits;
 
 /// <summary>How many questions one member may ask in an hour and in a day.</summary>
-public sealed record MemberLimits(int PerHour = 5, int PerDay = 20);
+public sealed record MemberLimits(int PerHour = 5, int PerDay = 20)
+{
+	public int PerHour { get; } = PerHour > 0 ? PerHour : throw new ArgumentOutOfRangeException(nameof(PerHour), "Allow at least one question an hour.");
+	public int PerDay { get; } = PerDay > 0 ? PerDay : throw new ArgumentOutOfRangeException(nameof(PerDay), "Allow at least one question a day.");
+}
 
 /// <summary>
 /// Counts each member's questions over the last hour and day. The limits are multiplied by

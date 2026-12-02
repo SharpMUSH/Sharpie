@@ -131,6 +131,22 @@ public class LimitsTests
 	}
 
 	[Test]
+	public async Task CountsEveryAttemptOfAFallbackAtItsOwnModelsPrices()
+	{
+		var usage = System.Text.Json.JsonSerializer.Deserialize<Anthropic.Models.Beta.Messages.BetaUsage>("""
+			{
+			  "input_tokens": 1000000, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+			  "iterations": [
+			    {"type": "message", "model": "claude-opus-5-5", "input_tokens": 1000, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+			    {"type": "fallback_message", "model": "claude-opus-4-8", "input_tokens": 1000000, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+			  ]
+			}
+			""")!;
+
+		await Assert.That(Answerer.Cost("claude-opus-5-5", usage)).IsEqualTo(5.004m);
+	}
+
+	[Test]
 	public async Task PricesAnHourOfCacheAtTwiceTheInput()
 	{
 		var opus = ModelPrices.For("claude-opus-5-5");

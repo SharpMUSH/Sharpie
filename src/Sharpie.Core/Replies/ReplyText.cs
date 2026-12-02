@@ -26,7 +26,8 @@ public static partial class ReplyText
 
 		var hostAndPath = uri.Host + uri.AbsolutePath;
 		return AllowedHosts.Any(allowed => allowed.Contains('/')
-			? hostAndPath.StartsWith(allowed + "/", StringComparison.OrdinalIgnoreCase)
+			? hostAndPath.TrimEnd('/').Equals(allowed, StringComparison.OrdinalIgnoreCase)
+				|| hostAndPath.StartsWith(allowed + "/", StringComparison.OrdinalIgnoreCase)
 			: uri.Host.Equals(allowed, StringComparison.OrdinalIgnoreCase)
 				|| uri.Host.EndsWith("." + allowed, StringComparison.OrdinalIgnoreCase));
 	}
@@ -37,40 +38,46 @@ public static partial class ReplyText
 	/// </summary>
 	public static IReadOnlyList<string> Split(string text, int limit = DiscordLimit)
 	{
+		const string Close = "\n```";
 		var parts = new List<string>();
 		var current = new StringBuilder();
+		var hasLines = false;
 		var fenceOpen = false;
-		const string Reserve = "\n```";
 
 		foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
 		{
-			var pieces = Chunk(line, limit - Reserve.Length * 2 - 1);
-			foreach (var piece in pieces)
+			var isFence = line.TrimStart().StartsWith("```", StringComparison.Ordinal);
+			// A line that opens a block, or any line inside one, must leave room to close it.
+			var reserve = fenceOpen || isFence ? Close.Length : 0;
+			foreach (var piece in Chunk(line, limit - Close.Length * 2 - 1))
 			{
-				if (current.Length > 0 && current.Length + 1 + piece.Length + (fenceOpen ? Reserve.Length : 0) > limit)
+				if (hasLines && current.Length + 1 + piece.Length + reserve > limit)
 				{
 					if (fenceOpen)
 					{
-						current.Append(Reserve);
+						current.Append(Close);
 					}
 
 					parts.Add(current.ToString().TrimEnd());
 					current.Clear();
+					hasLines = false;
 					if (fenceOpen)
 					{
-						current.Append("```\n");
+						current.Append("```");
+						hasLines = true;
 					}
 				}
 
-				if (current.Length > 0 && !current.ToString().EndsWith('\n'))
+				if (hasLines)
 				{
 					current.Append('\n');
 				}
 
 				current.Append(piece);
+				hasLines = true;
 			}
 
-			if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
+			if (isFence)
 			{
 				fenceOpen = !fenceOpen;
 			}

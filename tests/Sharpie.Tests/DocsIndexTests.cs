@@ -75,6 +75,23 @@ public class DocsIndexTests
 	}
 
 	[Test]
+	public async Task AFragmentStartsAtItsSection()
+	{
+		var index = BuildIndex();
+
+		var page = index.ReadPage("https://sharpmush.com/reference/sharpmush-help/substitutions/#other-substitutions")!;
+		var whole = index.ReadPage("https://sharpmush.com/reference/sharpmush-help/substitutions/")!;
+
+		await Assert.That(page).Contains("EXECUTOR");
+		await Assert.That(page).DoesNotContain("ENACTOR");
+		await Assert.That(whole).Contains("ENACTOR");
+	}
+
+	[Test]
+	public async Task SingleLetterFunctionNamesAreSearched() =>
+		await Assert.That(DocsIndex.MatchExpression("u() or v()")).IsEqualTo("\"u\" OR \"or\" OR \"v\"");
+
+	[Test]
 	public async Task EmptyQueryFindsNothing() =>
 		await Assert.That(BuildIndex().Search("?? !!")).IsEmpty();
 }

@@ -67,6 +67,27 @@ public class MarkdownPageTests
 	}
 
 	[Test]
+	public async Task KeepsComponentsThePageDoesNotImport()
+	{
+		var page = MarkdownPage.Parse("u", "docs", "x", "import { Steps } from 'x';\n\n<Steps>Go <Exit> north.</Steps>\n");
+
+		await Assert.That(page.Sections[0].Text).IsEqualTo("Go <Exit> north.");
+	}
+
+	[Test]
+	public async Task CodeBlocksKeepCommentsAndLongerFences()
+	{
+		const string markdown = "Before.<!-- gone -->\n\n~~~~\n```\n## not a heading <!-- kept -->\n~~~~\n\n## Real\nAfter.\n";
+
+		var page = MarkdownPage.Parse("u", "docs", "x", markdown);
+
+		await Assert.That(page.Sections.Count).IsEqualTo(2);
+		await Assert.That(page.Sections[0].Text).DoesNotContain("gone");
+		await Assert.That(page.Sections[0].Text).Contains("## not a heading <!-- kept -->");
+		await Assert.That(page.Sections[1].Heading).IsEqualTo("Real");
+	}
+
+	[Test]
 	[Arguments("guides/roles.mdx", "https://sharpmush.com/guides/roles/")]
 	[Arguments("index.mdx", "https://sharpmush.com/")]
 	[Arguments("about/index.md", "https://sharpmush.com/about/")]

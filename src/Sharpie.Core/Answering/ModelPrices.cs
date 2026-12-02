@@ -6,7 +6,7 @@ namespace Sharpie.Core.Answering;
 /// </summary>
 public sealed record ModelPrices(decimal Input, decimal Output, decimal CacheWrite5m, decimal CacheWrite1h, decimal CacheRead)
 {
-	/// <summary>The models Sharpie can be configured with. A model not listed here is priced as Opus 5.5.</summary>
+	/// <summary>The models Sharpie can be configured with; any other is refused, since its spend could not be counted.</summary>
 	public static IReadOnlyDictionary<string, ModelPrices> Known { get; } = new Dictionary<string, ModelPrices>
 	{
 		["claude-opus-5-5"] = new(4m, 20m, 5m, 8m, 0.20m),
@@ -14,7 +14,27 @@ public sealed record ModelPrices(decimal Input, decimal Output, decimal CacheWri
 		["claude-haiku-5-5"] = new(0.10m, 0.50m, 0.125m, 0.20m, 0.01m),
 	};
 
-	public static ModelPrices For(string model) => Known.GetValueOrDefault(model) ?? Known["claude-opus-5-5"];
+	/// <summary>
+	/// The models a server-side fallback can hand a declined request to. Their cache reads are priced at a
+	/// tenth of input, the usual rate, which is above what these models are likely to charge.
+	/// </summary>
+	private static IReadOnlyDictionary<string, ModelPrices> FallbackModels { get; } = new Dictionary<string, ModelPrices>
+	{
+		["claude-opus-5"] = new(5m, 25m, 6.25m, 10m, 0.50m),
+		["claude-opus-4-8"] = new(5m, 25m, 6.25m, 10m, 0.50m),
+	};
+
+	/// <summary>
+	/// Prices for one attempt of a request: its own model's when Sharpie knows them, else the dearest of the
+	/// configured model and the fallback models, so an unknown model never makes the spend look smaller.
+	/// </summary>
+	public static ModelPrices ForAttempt(string? model, string configured) =>
+		(model is null ? null : Known.GetValueOrDefault(model) ?? FallbackModels.GetValueOrDefault(model))
+		?? FallbackModels.Values.Append(For(configured)).MaxBy(p => p.Output)!;
+
+	public static ModelPrices For(string model) =>
+		Known.GetValueOrDefault(model)
+		?? throw new ArgumentException($"Sharpie has no prices for {model}. Use one of: {string.Join(", ", Known.Keys)}.", nameof(model));
 
 	public decimal Cost(long input, long output, long cacheWrite5m, long cacheWrite1h, long cacheRead) =>
 		(input * Input + output * Output + cacheWrite5m * CacheWrite5m + cacheWrite1h * CacheWrite1h + cacheRead * CacheRead) / 1_000_000m;
