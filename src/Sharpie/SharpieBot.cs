@@ -148,7 +148,7 @@ public sealed class SharpieBot(
 				return;
 			}
 
-			if (question.Length > MaxOpenedQuestionCharacters)
+			if (question.Length > MaxOpenedQuestionCharacters || !FitsInPost(message.Author, message.Channel, question))
 			{
 				await userMessage.ReplyAsync(TooLong(MaxOpenedQuestionCharacters), allowedMentions: AllowedMentions.None);
 				return;
@@ -218,11 +218,27 @@ public sealed class SharpieBot(
 
 		await command.DeferAsync(ephemeral: true);
 		var question = command.Data.Options.FirstOrDefault(o => o.Name == "question")?.Value as string ?? "";
+		if (!FitsInPost(command.User, command.Channel, question))
+		{
+			await command.FollowupAsync(TooLong(MaxOpenedQuestionCharacters), ephemeral: true);
+			return;
+		}
+
 		var post = await OpenPostAsync(command.User, command.Channel, question);
 		await command.FollowupAsync(post is null
 			? "I couldn't open a post in the help forum. Please open one there yourself."
 			: $"I opened a post for your question: {post.Mention}", ephemeral: true);
 	}
+
+	/// <summary>
+	/// The first message of a post opened for a question asked elsewhere. Quoting adds two characters a line,
+	/// so a question of many short lines can be under the question limit and still too long for one message.
+	/// </summary>
+	private static string PostOpening(IUser asker, IChannel from, string question) =>
+		$"{asker.Mention} asked in <#{from.Id}>:\n{Quote(question)}";
+
+	private static bool FitsInPost(IUser asker, IChannel from, string question) =>
+		PostOpening(asker, from, question).Length <= MessageLimit;
 
 	/// <summary>Opens a help forum post for a question asked elsewhere, and answers it there.</summary>
 	private async Task<SocketThreadChannel?> OpenPostAsync(IUser asker, IChannel from, string question)
@@ -232,7 +248,7 @@ public sealed class SharpieBot(
 			return null;
 		}
 
-		var text = $"{asker.Mention} asked in <#{from.Id}>:\n{Quote(question)}";
+		var text = PostOpening(asker, from, question);
 		if (text.Length > MessageLimit)
 		{
 			return null;

@@ -171,11 +171,11 @@ public static partial class MarkdownPage
 			if (inComment)
 			{
 				prose.Append(line).Append('\n');
-				inComment = !line.Contains("-->", StringComparison.Ordinal);
+				inComment = LeavesCommentOpen(line, open: true);
 				continue;
 			}
 
-			if (OpensComment(line))
+			if (LeavesCommentOpen(line, open: false))
 			{
 				prose.Append(line).Append('\n');
 				inComment = true;
@@ -197,11 +197,24 @@ public static partial class MarkdownPage
 		return BlankRuns().Replace(output.ToString(), "\n\n").Trim();
 	}
 
-	/// <summary>Whether a line leaves an HTML comment open at its end.</summary>
-	private static bool OpensComment(string line)
+	/// <summary>
+	/// Whether an HTML comment is open at the end of a line, given whether one was open at its start. Each
+	/// <c>--&gt;</c> closes the open comment and each <c>&lt;!--</c> outside one opens another, in order.
+	/// </summary>
+	private static bool LeavesCommentOpen(string line, bool open)
 	{
-		var open = line.LastIndexOf("<!--", StringComparison.Ordinal);
-		return open >= 0 && line.IndexOf("-->", open + 4, StringComparison.Ordinal) < 0;
+		var at = 0;
+		while (true)
+		{
+			var next = line.IndexOf(open ? "-->" : "<!--", at, StringComparison.Ordinal);
+			if (next < 0)
+			{
+				return open;
+			}
+
+			at = next + (open ? 3 : 4);
+			open = !open;
+		}
 	}
 
 	/// <summary>The components a page imports, from its <c>import</c> lines outside code blocks.</summary>
