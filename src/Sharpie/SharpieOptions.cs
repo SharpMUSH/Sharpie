@@ -29,7 +29,7 @@ public sealed class SharpieOptions
 	/// <summary>How many questions Sharpie works on at once; later ones wait their turn.</summary>
 	public int Concurrency { get; set; } = 3;
 
-	/// <summary>Whether Sharpie adds its server sticker for the mood to a hand-over or limit message.</summary>
+	/// <summary>Whether Sharpie adds its server sticker for the mood to an answer, a hand-over or a limit message.</summary>
 	public bool Stickers { get; set; } = true;
 
 	/// <summary>Renew the one-hour prompt cache while the forum is quiet, so the next question reads it cheaply.</summary>
