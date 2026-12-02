@@ -27,15 +27,26 @@ Sharpie answers SharpMUSH questions in Discord. They read only the public docume
    curl -fsSLO https://raw.githubusercontent.com/SharpMUSH/Sharpie/main/deploy/compose.yaml
    curl -fsSL -o .env https://raw.githubusercontent.com/SharpMUSH/Sharpie/main/deploy/.env.example
    # fill in the server, forum and Helper role ids in .env
-   printf '%s' '<bot token>' > secrets/discord_token
-   printf '%s' '<api key>' > secrets/anthropic_api_key
-   chmod 600 secrets/*
+   read -rsp 'Bot token: ' t && printf '%s' "$t" > secrets/discord_token; unset t; echo
+   read -rsp 'API key: ' t && printf '%s' "$t" > secrets/anthropic_api_key; unset t; echo
+   chown 1654:1654 secrets/* && chmod 400 secrets/* && chmod 700 secrets
    docker compose up -d
    ```
+
+   `read -s` keeps the secrets off the screen and out of the shell history. Uid 1654 is the container's user, so only Sharpie can read the files; a root-owned file stops Sharpie at startup with "Access to the path is denied".
 
    They open no ports. They dial out to Discord, the Claude API and GitHub (to fetch the docs, refreshed every 6 hours).
 
 The ids come from Discord with Developer Mode on: right-click the server, the forum or the role and choose Copy ID.
+
+## Secrets
+
+Sharpie has two: the Discord bot token and the Claude API key.
+
+- They live only in `/opt/sharpie/secrets` on the server, mounted into the container by Compose at `/run/secrets`. They are never in this repository, the image, `.env`, an environment variable or the log.
+- The API key belongs to a Console workspace of its own with a $150 monthly limit, so a leaked key can spend no more than that, and it can be revoked without touching anything else.
+- The container runs as a non-root user with a read-only filesystem, no Linux capabilities and no privilege escalation. It writes only to its `/data` volume and `/tmp`.
+- To replace a secret, write the new file the same way and run `docker compose up -d --force-recreate`. Revoke the old one in the Discord developer portal or the Claude Console.
 
 ## Settings
 
@@ -52,7 +63,7 @@ Every setting lives under `Sharpie__` in `.env`:
 | `LogRetentionDays` | 30 | |
 | `IndexRefreshHours` | 6 | |
 
-The two secrets are read from `DISCORD_TOKEN` and `ANTHROPIC_API_KEY`, or from files of those names (lower case) in `/run/secrets`.
+The two secrets are read from `/run/secrets/discord_token` and `/run/secrets/anthropic_api_key`. For a local run, the `DISCORD_TOKEN` and `ANTHROPIC_API_KEY` environment variables work instead; don't use them on the server, where `docker inspect` shows a container's environment.
 
 ## Building
 
