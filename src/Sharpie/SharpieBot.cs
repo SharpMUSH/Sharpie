@@ -30,7 +30,7 @@ public sealed class SharpieBot(
 	private readonly DiscordSocketClient client = new(new DiscordSocketConfig
 	{
 		GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMessages | GatewayIntents.GuildMessageReactions
-			| GatewayIntents.MessageContent | GatewayIntents.GuildEmojis,
+			| GatewayIntents.MessageContent | GatewayIntents.GuildEmojis, // emoji and stickers
 		LogLevel = LogSeverity.Info,
 	});
 
@@ -233,7 +233,7 @@ public sealed class SharpieBot(
 		{
 			await ReactAsync(guild, trigger, SharpieFace.Annoyed);
 			await trigger.ReplyAsync($"You've asked me a lot today. I can take your next question <t:{again.ToUnixTimeSeconds()}:R>; a Helper can still answer here.",
-				allowedMentions: AllowedMentions.None);
+				allowedMentions: AllowedMentions.None, stickers: Sticker(guild, SharpieFace.Annoyed));
 			return;
 		}
 
@@ -378,7 +378,8 @@ public sealed class SharpieBot(
 		}
 
 		text.Append($"<@&{options.HelperRoleId}> Sharpie handed this over: {reason}");
-		await thread.SendMessageAsync(text.ToString(), allowedMentions: new AllowedMentions { RoleIds = [options.HelperRoleId] });
+		await thread.SendMessageAsync(text.ToString(), allowedMentions: new AllowedMentions { RoleIds = [options.HelperRoleId] },
+			stickers: Sticker(thread.Guild, face));
 	}
 
 	private async Task OnButtonAsync(SocketMessageComponent button)
@@ -459,6 +460,10 @@ public sealed class SharpieBot(
 		face.EmojiNames().Select(name => guild.Emotes.FirstOrDefault(e => e.Name == name)).FirstOrDefault(e => e is not null) is { } custom
 			? custom
 			: new Emoji(face.Fallback());
+
+	/// <summary>The server's sticker for this mood, if stickers are on and the server has one.</summary>
+	private ISticker[]? Sticker(SocketGuild guild, SharpieFace face) =>
+		options.Stickers && guild.Stickers.FirstOrDefault(s => face.IsSticker(s.Name)) is { } sticker ? [sticker] : null;
 
 	private static Task ReactAsync(SocketGuild guild, IMessage message, SharpieFace face) =>
 		Try(() => message.AddReactionAsync(Face(guild, face)));

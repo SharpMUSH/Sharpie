@@ -17,7 +17,7 @@ Sharpie answers SharpMUSH questions in Discord. It reads only the public documen
 2. **Invite it.** Open this URL with your application id:
    `https://discord.com/oauth2/authorize?client_id=<APP_ID>&scope=bot+applications.commands&permissions=309237992512`
    That grants View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History, Add Reactions and Use External Emojis. Give it Manage Threads in `#help` only, so it can set tags.
-3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Sharpie uses `thinking`, `sweat`, `happy`, `sparkle`, `confused`, `sad`, `sleepy` and `annoyed`. The minimal pack in `discord-minimal/png-128` (`sharpie_min_…`) works too; Sharpie uses the main pack's emoji where both are uploaded. With neither, it uses plain emoji.
+3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Sharpie uses `thinking`, `sweat`, `happy`, `sparkle`, `confused`, `sad`, `sleepy` and `annoyed`. The minimal pack in `discord-minimal/png-128` (`sharpie_min_…`) works too; Sharpie uses the main pack's emoji where both are uploaded. With neither, it uses plain emoji. Reactions can only be emoji, but the server's Sharpie stickers go on the messages it posts: the hand-over (`sharpie_confused`, `sharpie_sad` or `sharpie_sleepy`) and the too-many-questions reply (`sharpie_annoyed`). A sticker is matched by name, ignoring case, spaces and underscores, so `Sharpie Sleepy` works too.
 4. **Forum and role.** Create a forum channel `#help` with the tags Answered, Needs a person, Softcode, Setup and Import. Create a Helper role for the people who take over hand-offs.
 5. **API key.** In the Claude Console create a workspace for Sharpie, set its monthly spend limit to $150, and create a key in it.
 6. **Run it.** On the server:
@@ -48,6 +48,7 @@ Every setting lives under `Sharpie__` in `.env`:
 | `MonthlyLimitUsd`, `DailyLimitUsd` | 150, 15 | Checked before each question |
 | `QuestionsPerHour`, `QuestionsPerDay` | 5, 20 | Per member |
 | `Concurrency` | 3 | Questions answered at once |
+| `Stickers` | true | Add the mood's sticker to hand-over and limit messages |
 | `LogRetentionDays` | 30 | |
 | `IndexRefreshHours` | 6 | |
 

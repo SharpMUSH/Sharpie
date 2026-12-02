@@ -40,6 +40,18 @@ public static class SharpieFaces
 	public static IReadOnlyList<string> EmojiNames(this SharpieFace face) =>
 		[face.EmojiName(), $"sharpie_min_{face.ToString().ToLowerInvariant()}"];
 
+	/// <summary>
+	/// Whether a server sticker shows this mood: its name, letters and digits only and ignoring case, is
+	/// <c>sharpie</c> or <c>sharpie min</c> followed by the mood (<c>sharpie_sleepy</c>, <c>Sharpie Sleepy</c>,
+	/// <c>sharpie_min_sleepy</c>).
+	/// </summary>
+	public static bool IsSticker(this SharpieFace face, string stickerName)
+	{
+		var letters = new string(stickerName.Where(char.IsAsciiLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+		var mood = face.ToString().ToLowerInvariant();
+		return letters == $"sharpie{mood}" || letters == $"sharpiemin{mood}";
+	}
+
 	public static string Fallback(this SharpieFace face) => face switch
 	{
 		SharpieFace.Thinking => "🤔",

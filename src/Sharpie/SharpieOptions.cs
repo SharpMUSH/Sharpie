@@ -29,6 +29,9 @@ public sealed class SharpieOptions
 	/// <summary>How many questions Sharpie works on at once; later ones wait their turn.</summary>
 	public int Concurrency { get; set; } = 3;
 
+	/// <summary>Whether Sharpie adds its server sticker for the mood to a hand-over or limit message.</summary>
+	public bool Stickers { get; set; } = true;
+
 	public int LogRetentionDays { get; set; } = 30;
 	public double IndexRefreshHours { get; set; } = 6;
 	public int MaxQuestionCharacters { get; set; } = 4000;

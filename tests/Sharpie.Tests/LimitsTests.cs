@@ -119,5 +119,16 @@ public class LimitsTests
 		await Assert.That(Enum.GetValues<SharpieFace>().Select(f => f.Fallback()).Distinct().Count()).IsEqualTo(Enum.GetValues<SharpieFace>().Length);
 	}
 
+	[Test]
+	[Arguments("sharpie_sleepy", true)]
+	[Arguments("Sharpie Sleepy", true)]
+	[Arguments("sharpie_min_sleepy", true)]
+	[Arguments("sleepy", false)]
+	[Arguments("sharpie_sleepy_2", false)]
+	public async Task StickersMatchTheMoodByName(string name, bool matches)
+	{
+		await Assert.That(SharpieFace.Sleepy.IsSticker(name)).IsEqualTo(matches);
+	}
+
 	private static string TempFile() => Path.Combine(Path.GetTempPath(), $"sharpie-log-{Guid.NewGuid():N}.db");
 }
