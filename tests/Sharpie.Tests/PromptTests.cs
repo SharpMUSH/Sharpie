@@ -23,6 +23,13 @@ public class PromptTests
 	}
 
 	[Test]
+	public async Task SharpieDoesNotTalkAboutTheirOwnReading()
+	{
+		await Assert.That(SharpiePrompt.Personality).DoesNotContain("which you will mention");
+		await Assert.That(SharpiePrompt.Personality).Contains("Talk about your own reading or certainty");
+	}
+
+	[Test]
 	public async Task TheSoftcodeGuideComesBeforeTheDocsMap()
 	{
 		var reference = SharpiePrompt.Reference("- Page | https://sharpmush.com/", "Use backticks.");

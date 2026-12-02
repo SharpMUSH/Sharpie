@@ -5,6 +5,8 @@
 - Sharpie answers questions in the `#help` forum from the public SharpMUSH docs, with sources, reactions and stickers that show what they are doing, Solved and Get a person buttons, per-member and spend limits, and a 30-day log.
 - The bot token and API key are Docker secrets readable only by the container's user; the container runs read-only, without capabilities or privilege escalation.
 - Sharpie has a personality file: a smug coder, they/them, with no cat mannerisms and a list of phrases they never use.
+- Sharpie doesn't talk about their own reading or certainty, or use signposts and staged contrasts.
+- Each reply is checked for the wording in Wikipedia's "Signs of AI writing" and Sharpie's own list; a reply that uses any is sent back once to be rewritten.
 - The README opens with Sharpie's smug portrait and a table of their moods.
 - Every request carries the whole softcode guide in the cached prefix, so softcode answers follow it without searching for it.
 - An answer carries the server's smug Sharpie sticker, and the startup log names the stickers Sharpie found. A sticker may name the mood first, as in `Smug Sharpie`.
