@@ -42,14 +42,14 @@ public static class SharpieFaces
 
 	/// <summary>
 	/// Whether a server sticker shows this mood: its name, letters and digits only and ignoring case, is
-	/// <c>sharpie</c> or <c>sharpie min</c> followed by the mood (<c>sharpie_sleepy</c>, <c>Sharpie Sleepy</c>,
-	/// <c>sharpie_min_sleepy</c>).
+	/// <c>sharpie</c> or <c>sharpie min</c> followed by the mood, or the mood followed by <c>sharpie</c>
+	/// (<c>sharpie_sleepy</c>, <c>Sharpie Sleepy</c>, <c>sharpie_min_sleepy</c>, <c>Sleepy Sharpie</c>).
 	/// </summary>
 	public static bool IsSticker(this SharpieFace face, string stickerName)
 	{
 		var letters = new string(stickerName.Where(char.IsAsciiLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 		var mood = face.ToString().ToLowerInvariant();
-		return letters == $"sharpie{mood}" || letters == $"sharpiemin{mood}";
+		return letters == $"sharpie{mood}" || letters == $"sharpiemin{mood}" || letters == $"{mood}sharpie";
 	}
 
 	public static string Fallback(this SharpieFace face) => face switch

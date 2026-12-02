@@ -123,6 +123,8 @@ public class LimitsTests
 	[Arguments("sharpie_sleepy", true)]
 	[Arguments("Sharpie Sleepy", true)]
 	[Arguments("sharpie_min_sleepy", true)]
+	[Arguments("Sleepy Sharpie", true)]
+	[Arguments("sleepy_sharpie_min", false)]
 	[Arguments("sleepy", false)]
 	[Arguments("sharpie_sleepy_2", false)]
 	public async Task StickersMatchTheMoodByName(string name, bool matches)
