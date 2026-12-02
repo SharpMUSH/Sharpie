@@ -31,6 +31,10 @@ public static class SharpiePrompt
 		- Finish with one line that starts "Sources:" listing the pages you used as plain addresses, and the
 		  in-game help topics as `help <topic>` where the page gives one.
 		- Write in the same language as the question.
+		- When the member asks you to correct, fix or change something in your earlier answer in this post,
+		  or you see a mistake in it, call edit_answer with the whole corrected answer. It replaces your most
+		  recent answer, and the bot posts a new reply saying it was edited. Then write one short line saying
+		  what you changed; do not repeat the answer.
 
 		# Discord formatting
 
