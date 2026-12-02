@@ -1,0 +1,24 @@
+# Sharpie beside a SharpMUSH game, in a Compose project of its own: it shares no network, volume or
+# secret with the game, and opens no port. Put the two secrets in ./secrets/ and fill in .env.
+name: sharpie
+
+services:
+  sharpie:
+    image: ghcr.io/sharpmush/sharpie:latest
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - sharpie-data:/data
+    secrets:
+      - discord_token
+      - anthropic_api_key
+    mem_limit: 512m
+
+volumes:
+  sharpie-data:
+
+secrets:
+  discord_token:
+    file: ./secrets/discord_token
+  anthropic_api_key:
+    file: ./secrets/anthropic_api_key

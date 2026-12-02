@@ -1,0 +1,67 @@
+# Sharpie
+
+Sharpie answers SharpMUSH questions in Discord. It reads only the public documentation: the sharpmush.com docs (including the in-game help), SharpMUSH.Guide and the SharpMUSH.Packages READMEs. Every answer ends with the pages it used and the in-game `help` topic. When the docs do not cover a question, Sharpie tags the post and pings the Helper role instead of guessing.
+
+## How it works
+
+- Each question is a post in the `#help` forum. `/ask`, or a mention of Sharpie in another channel, opens a post for you.
+- Sharpie reacts while it works (thinking, then sweating if the question takes a while) and changes face when it answers or hands the post to a person.
+- Every answer has two buttons. **Solved** (the asker or a Helper) tags the post Answered. **Get a person** tags it Needs a person and pings the Helper role. A 👎 on an answer does the same.
+- Once a Helper replies in a post, Sharpie stays out of it unless mentioned.
+- Limits: 5 questions an hour and 20 a day per member, $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
+- Questions and answers are kept 30 days for review, then deleted. Spend totals are kept a year.
+
+## Setting it up
+
+1. **Discord application.** At https://discord.com/developers/applications create an application named Sharpie. Set its icon from `assets/branding/sharpie` in the SharpMUSH repository. Under Bot, turn on the Message Content intent and copy the token.
+2. **Invite it.** Open this URL with your application id:
+   `https://discord.com/oauth2/authorize?client_id=<APP_ID>&scope=bot+applications.commands&permissions=309237992512`
+   That grants View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History, Add Reactions and Use External Emojis. Give it Manage Threads in `#help` only, so it can set tags.
+3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Without them Sharpie uses plain emoji.
+4. **Forum and role.** Create a forum channel `#help` with the tags Answered, Needs a person, Softcode, Setup and Import. Create a Helper role for the people who take over hand-offs.
+5. **API key.** In the Claude Console create a workspace for Sharpie, set its monthly spend limit to $150, and create a key in it.
+6. **Run it.** On the server:
+
+   ```bash
+   mkdir -p /opt/sharpie/secrets && cd /opt/sharpie
+   curl -fsSLO https://raw.githubusercontent.com/SharpMUSH/SharpMUSH.Sharpie/main/deploy/compose.yaml
+   curl -fsSL -o .env https://raw.githubusercontent.com/SharpMUSH/SharpMUSH.Sharpie/main/deploy/.env.example
+   # fill in the server, forum and Helper role ids in .env
+   printf '%s' '<bot token>' > secrets/discord_token
+   printf '%s' '<api key>' > secrets/anthropic_api_key
+   chmod 600 secrets/*
+   docker compose up -d
+   ```
+
+   It opens no ports. It dials out to Discord, the Claude API and GitHub (to fetch the docs, refreshed every 6 hours).
+
+The ids come from Discord with Developer Mode on: right-click the server, the forum or the role and choose Copy ID.
+
+## Settings
+
+Every setting lives under `Sharpie__` in `.env`:
+
+| Setting | Default | |
+|---|---|---|
+| `GuildId`, `HelpForumId`, `HelperRoleId` | none | Required |
+| `Model`, `Effort` | `claude-opus-5-5`, `medium` | |
+| `MonthlyLimitUsd`, `DailyLimitUsd` | 150, 15 | Checked before each question |
+| `QuestionsPerHour`, `QuestionsPerDay` | 5, 20 | Per member |
+| `Concurrency` | 3 | Questions answered at once |
+| `LogRetentionDays` | 30 | |
+| `IndexRefreshHours` | 6 | |
+
+The two secrets are read from `DISCORD_TOKEN` and `ANTHROPIC_API_KEY`, or from files of those names (lower case) in `/run/secrets`.
+
+## Building
+
+Needs the .NET SDK pinned in `global.json`.
+
+```bash
+dotnet build
+dotnet run --project tests/Sharpie.Tests
+```
+
+## Licence
+
+Apache 2.0.

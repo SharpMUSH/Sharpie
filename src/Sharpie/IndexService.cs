@@ -1,0 +1,87 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Options;
+using Sharpie.Core.Corpus;
+using Sharpie.Core.Search;
+
+namespace Sharpie;
+
+/// <summary>
+/// Keeps a shallow checkout of each public docs repository and rebuilds the search index from them at start
+/// and on a timer.
+/// </summary>
+public sealed class IndexService(IOptions<SharpieOptions> options, ILogger<IndexService> logger) : BackgroundService
+{
+	private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+	public DocsIndex Index { get; } = new(Path.Combine(options.Value.DataPath, "index.db"));
+
+	/// <summary>Completes once an index exists, whether built now or kept from an earlier run.</summary>
+	public Task Ready => ready.Task;
+
+	protected override async Task ExecuteAsync(CancellationToken stopping)
+	{
+		Directory.CreateDirectory(options.Value.DataPath);
+		if (Index.Exists)
+		{
+			ready.TrySetResult();
+		}
+
+		using var timer = new PeriodicTimer(TimeSpan.FromHours(options.Value.IndexRefreshHours));
+		do
+		{
+			try
+			{
+				await RefreshAsync(stopping);
+				ready.TrySetResult();
+			}
+			catch (Exception e) when (e is not OperationCanceledException)
+			{
+				logger.LogError(e, "Refreshing the docs index failed; keeping the previous index");
+			}
+		}
+		while (await timer.WaitForNextTickAsync(stopping));
+	}
+
+	private async Task RefreshAsync(CancellationToken stopping)
+	{
+		var sources = Path.Combine(options.Value.DataPath, "sources");
+		var pages = new List<DocPage>();
+		foreach (var source in CorpusSource.Public)
+		{
+			var checkout = Path.Combine(sources, source.Name);
+			if (Directory.Exists(Path.Combine(checkout, ".git")))
+			{
+				await GitAsync(checkout, stopping, "fetch", "--depth", "1", "origin", source.Branch);
+				await GitAsync(checkout, stopping, "reset", "--hard", "FETCH_HEAD");
+			}
+			else
+			{
+				Directory.CreateDirectory(sources);
+				await GitAsync(sources, stopping, "clone", "--depth", "1", "--branch", source.Branch, source.Repository, source.Name);
+			}
+
+			pages.AddRange(CorpusReader.Read(source, checkout));
+		}
+
+		DocsIndex.Build(Index.Path, pages);
+		logger.LogInformation("Indexed {Pages} pages of the public docs", pages.Count);
+	}
+
+	private static async Task GitAsync(string directory, CancellationToken stopping, params string[] arguments)
+	{
+		var start = new ProcessStartInfo("git") { WorkingDirectory = directory, RedirectStandardError = true, RedirectStandardOutput = true };
+		foreach (var argument in arguments)
+		{
+			start.ArgumentList.Add(argument);
+		}
+
+		using var process = Process.Start(start) ?? throw new InvalidOperationException("git did not start");
+		var error = process.StandardError.ReadToEndAsync(stopping);
+		await process.StandardOutput.ReadToEndAsync(stopping);
+		await process.WaitForExitAsync(stopping);
+		if (process.ExitCode != 0)
+		{
+			throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {await error}");
+		}
+	}
+}
