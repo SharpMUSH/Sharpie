@@ -378,6 +378,14 @@ public sealed class SharpieBot(
 			}
 
 			await ClearWorkingAsync(guild, trigger);
+			if (answer is { EditedAnswer: { } corrected, HandedOver: false })
+			{
+				var edited = await EditLastAnswerAsync(thread, trigger, corrected, answer.Text);
+				log.RecordAnswer(thread.Id, edited?.Id ?? 0, asker.Username, question, $"[Edited]\n{corrected}\n\n{answer.Text}", null, answer.CostUsd);
+				await ReactAsync(guild, trigger, SharpieFace.Smug);
+				return;
+			}
+
 			var posted = await PostReplyAsync(thread, trigger, answer);
 			log.RecordAnswer(thread.Id, posted?.Id ?? 0, asker.Username, question, answer.Text, answer.HandOverReason, answer.CostUsd);
 			if (answer.HandedOver)
@@ -497,6 +505,32 @@ public sealed class SharpieBot(
 		}
 
 		return last;
+	}
+
+	/// <summary>
+	/// Replaces Sharpie's most recent answer in the post with the corrected one, keeping its buttons, and says in
+	/// a new reply that it was edited, with a link to it. An answer that was split over several messages, or
+	/// that is gone, cannot be edited in place, so the correction is posted as a new answer instead.
+	/// </summary>
+	private async Task<IUserMessage?> EditLastAnswerAsync(SocketThreadChannel thread, IUserMessage trigger, string corrected, string note)
+	{
+		corrected = ReplyText.RemoveForeignLinks(corrected);
+		note = ReplyText.RemoveForeignLinks(note);
+		var recent = await thread.GetMessagesAsync(trigger.Id, Direction.Before, TranscriptMessages).FlattenAsync();
+		var last = recent
+			.OfType<IUserMessage>()
+			.Where(m => m.Author.Id == client.CurrentUser.Id && m.Components.OfType<ActionRowComponent>().SelectMany(row => row.Components).OfType<ButtonComponent>().Any(b => b.CustomId == SolvedButton))
+			.MaxBy(m => m.Id);
+		// The first part of an answer replies to the question; a last part that is not a reply had parts before it.
+		if (last is { Reference: not null } && ReplyText.Split(corrected) is [var single])
+		{
+			await last.ModifyAsync(m => m.Content = single);
+			var text = $"Edited my answer: {last.GetJumpUrl()}" + (note.Length > 0 ? $"\n{note}" : "");
+			await trigger.ReplyAsync(ReplyText.Split(text)[0], allowedMentions: AllowedMentions.None);
+			return last;
+		}
+
+		return await PostReplyAsync(thread, trigger, new Answer(corrected, null, 0, []));
 	}
 
 	/// <summary>Tags the post for a person and pings the Helper role, with Sharpie's reason.</summary>

@@ -45,6 +45,20 @@ public class PromptTests
 			.IsEqualTo(SharpiePrompt.SoftcodeGuideUrl);
 
 	[Test]
+	public async Task SharpieIsToldHowDiscordFormatsSoftcode()
+	{
+		await Assert.That(SharpiePrompt.System).Contains("# Discord formatting");
+		await Assert.That(SharpiePrompt.System).Contains("``CMD`SETRANK``");
+		await Assert.That(SharpiePrompt.System).DoesNotContain(" CMD`SETRANK,");
+	}
+
+	[Test]
+	public async Task SharpieIsToldToEditRatherThanRepeat()
+	{
+		await Assert.That(SharpiePrompt.System).Contains("call edit_answer with the whole corrected answer");
+	}
+
+	[Test]
 	public async Task InstructionsAreTheSameEveryTime()
 	{
 		// The prompt cache matches byte for byte; anything that varies here (a date, a count) breaks it.

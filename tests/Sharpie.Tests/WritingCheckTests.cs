@@ -52,6 +52,22 @@ public class WritingCheckTests
 		await Assert.That(WritingCheck.Find(reply)).IsEmpty();
 
 	[Test]
+	[Arguments("Store it in &DATA`42`TO me=%: and check it later.")]
+	[Arguments("Name the tree CMD`SETRANK.")]
+	[Arguments("Use `CMD`SETRANK` for the command.")]
+	public async Task FindsSoftcodeLeftOutsideCode(string reply) =>
+		await Assert.That(WritingCheck.Find(reply)).Contains(WritingCheck.BacktickOutsideCode);
+
+	[Test]
+	[Arguments("Name the tree ``CMD`SETRANK``.")]
+	[Arguments("A tree that ends in a backtick: `` CMD` ``.")]
+	[Arguments("Set it:\n```\n&DATA`42`TO me=%:\n```")]
+	[Arguments("Type a literal \\` to get a backtick.")]
+	[Arguments("Sources: https://sharpmush.com/ (`help substitutions`)")]
+	public async Task CodedSoftcodePasses(string reply) =>
+		await Assert.That(WritingCheck.Find(reply)).DoesNotContain(WritingCheck.BacktickOutsideCode);
+
+	[Test]
 	public async Task TheRewriteRequestNamesTheWordingAndKeepsTheSources()
 	{
 		var request = WritingCheck.RewriteRequest(["\"crucial\"", "an em dash"]);

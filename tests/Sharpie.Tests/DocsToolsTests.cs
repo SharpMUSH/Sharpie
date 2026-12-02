@@ -50,4 +50,33 @@ public class DocsToolsTests
 	[Test]
 	public async Task UnknownToolIsAnError() =>
 		await Assert.That(Tools().Run("rm_rf", Input("x", "y")).IsError).IsTrue();
+
+	[Test]
+	public async Task EditCarriesTheCorrectedAnswer()
+	{
+		var outcome = Tools().Run(DocsTools.EditAnswer, Input("text", "Use `%:` to store it.\n\nSources: https://sharpmush.com/"));
+
+		await Assert.That(outcome.IsError).IsFalse();
+		await Assert.That(outcome.EditedAnswer).IsEqualTo("Use `%:` to store it.\n\nSources: https://sharpmush.com/");
+	}
+
+	[Test]
+	[Arguments("")]
+	[Arguments("This is crucial.")]
+	[Arguments("Store it in &DATA`42`TO me=%:.")]
+	public async Task EditRefusesAnAnswerThatCannotBePosted(string text)
+	{
+		var outcome = Tools().Run(DocsTools.EditAnswer, Input("text", text));
+
+		await Assert.That(outcome.IsError).IsTrue();
+		await Assert.That(outcome.EditedAnswer).IsNull();
+	}
+
+	[Test]
+	public async Task EditRefusesAnAnswerTooLongForOneMessage()
+	{
+		var outcome = Tools().Run(DocsTools.EditAnswer, Input("text", new string('a', DocsTools.MaxEditCharacters + 1)));
+
+		await Assert.That(outcome.IsError).IsTrue();
+	}
 }

@@ -46,6 +46,9 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		Tool(DocsTools.HandOver,
 			"Ask a human Helper to take this question. Use it when the docs do not answer it, or a person must handle it.",
 			("reason", "One sentence for the Helpers: what is missing or why a person is needed.")),
+		Tool(DocsTools.EditAnswer,
+			"Replace your most recent answer in this post with a corrected one. Use it when the member asks you to correct or change something in that answer, or you find a mistake in it. Give the whole corrected answer, Sources line included.",
+			("text", "The whole corrected answer, formatted as a reply, under 1,500 characters.")),
 	];
 
 	/// <param name="question">The post, with earlier messages of the same post, as the member wrote them.</param>
@@ -60,6 +63,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		};
 		var cost = 0m;
 		string? handOver = null;
+		string? edited = null;
 		var pages = new List<string>();
 		var thinkingHard = false;
 
@@ -122,6 +126,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 					assistant.Add(new BetaToolUseBlockParam { ID = use.ID, Name = use.Name, Input = use.Input });
 					var outcome = tools.Run(use.Name, use.Input);
 					handOver ??= outcome.HandOverReason;
+					edited = outcome.EditedAnswer ?? edited;
 					if (outcome.PageRead is { } page && !pages.Contains(page))
 					{
 						pages.Add(page);
@@ -136,7 +141,9 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 				var reply = text.ToString().Trim();
 				if (reply.Length == 0)
 				{
-					return new Answer("", handOver ?? "Sharpie wrote no reply.", cost, pages);
+					return edited is not null && handOver is null
+						? new Answer("", null, cost, pages, edited)
+						: new Answer("", handOver ?? "Sharpie wrote no reply.", cost, pages);
 				}
 
 				var found = handOver is null ? WritingCheck.Find(reply) : [];
@@ -156,7 +163,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 					}
 				}
 
-				return new Answer(reply, handOver, cost, pages);
+				return new Answer(reply, handOver, cost, pages, edited);
 			}
 
 			messages.Add(new BetaAssistantMessageParam { Content = assistant });
