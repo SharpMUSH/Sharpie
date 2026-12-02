@@ -1,11 +1,11 @@
 # Sharpie
 
-Sharpie answers SharpMUSH questions in Discord. It reads only the public documentation: the sharpmush.com docs (including the in-game help), SharpMUSH.Guide and the SharpMUSH.Packages READMEs. Every answer ends with the pages it used and the in-game `help` topic. When the docs do not cover a question, Sharpie tags the post and pings the Helper role instead of guessing.
+Sharpie answers SharpMUSH questions in Discord. She reads only the public documentation: the sharpmush.com docs (including the in-game help), SharpMUSH.Guide and the SharpMUSH.Packages READMEs. Every answer ends with the pages she used and the in-game `help` topic. When the docs do not cover a question, Sharpie tags the post and pings the Helper role instead of guessing.
 
 ## How it works
 
 - Each question is a post in the `#help` forum. `/ask`, or a mention of Sharpie in another channel, opens a post for you.
-- Sharpie reacts while it works (thinking, then sweating if the question takes a while) and changes face when it answers or hands the post to a person.
+- Sharpie reacts while she works: thinking, then sweating if the question takes a while. She looks smug once she has answered, and sparkles when the asker presses Solved.
 - Every answer has two buttons. **Solved** (the asker or a Helper) tags the post Answered. **Get a person** tags it Needs a person and pings the Helper role. A 👎 on an answer does the same.
 - Once a Helper replies in a post, Sharpie stays out of it unless mentioned.
 - Limits: 5 questions an hour and 20 a day per member, $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
@@ -14,10 +14,10 @@ Sharpie answers SharpMUSH questions in Discord. It reads only the public documen
 ## Setting it up
 
 1. **Discord application.** At https://discord.com/developers/applications create an application named Sharpie. Use `assets/branding/sharpie/approved/png/sharpie-primary-badge.png` from the SharpMUSH repository as the bot's avatar. Under Bot, turn on the Message Content intent and copy the token.
-2. **Invite it.** Open this URL with your application id:
+2. **Invite her.** Open this URL with your application id:
    `https://discord.com/oauth2/authorize?client_id=<APP_ID>&scope=bot+applications.commands&permissions=309237992512`
-   That grants View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History, Add Reactions and Use External Emojis. Give it Manage Threads in `#help` only, so it can set tags.
-3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Sharpie uses `thinking`, `sweat`, `happy`, `sparkle`, `confused`, `sad`, `sleepy` and `annoyed`. The minimal pack in `discord-minimal/png-128` (`sharpie_min_…`) works too; Sharpie uses the main pack's emoji where both are uploaded. With neither, it uses plain emoji. Reactions can only be emoji, but the server's Sharpie stickers go on the messages it posts: the hand-over (`sharpie_confused`, `sharpie_sad` or `sharpie_sleepy`) and the too-many-questions reply (`sharpie_annoyed`). A sticker is matched by name, ignoring case, spaces and underscores, so `Sharpie Sleepy` works too.
+   That grants View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History, Add Reactions and Use External Emojis. Give her Manage Threads in `#help` only, so she can set tags.
+3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Sharpie uses `thinking`, `sweat`, `smug`, `sparkle`, `confused`, `sad`, `sleepy` and `annoyed`. The minimal pack in `discord-minimal/png-128` (`sharpie_min_…`) works too; Sharpie uses the main pack's emoji where both are uploaded. With neither, she uses plain emoji. Reactions can only be emoji, but the server's Sharpie stickers go on the messages she posts: the hand-over (`sharpie_confused`, `sharpie_sad` or `sharpie_sleepy`) and the too-many-questions reply (`sharpie_annoyed`). A sticker is matched by name, ignoring case, spaces and underscores, so `Sharpie Sleepy` works too.
 4. **Forum and role.** Create a forum channel `#help` with the tags Answered, Needs a person, Softcode, Setup and Import. Create a Helper role for the people who take over hand-offs.
 5. **API key.** In the Claude Console create a workspace for Sharpie, set its monthly spend limit to $150, and create a key in it.
 6. **Run it.** On the server:
@@ -33,7 +33,7 @@ Sharpie answers SharpMUSH questions in Discord. It reads only the public documen
    docker compose up -d
    ```
 
-   It opens no ports. It dials out to Discord, the Claude API and GitHub (to fetch the docs, refreshed every 6 hours).
+   She opens no ports. She dials out to Discord, the Claude API and GitHub (to fetch the docs, refreshed every 6 hours).
 
 The ids come from Discord with Developer Mode on: right-click the server, the forum or the role and choose Copy ID.
 

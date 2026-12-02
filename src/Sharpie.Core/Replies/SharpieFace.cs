@@ -14,7 +14,7 @@ public enum SharpieFace
 	Sweat,
 
 	/// <summary>Answered.</summary>
-	Happy,
+	Smug,
 
 	/// <summary>The asker pressed Solved.</summary>
 	Sparkle,
@@ -56,7 +56,7 @@ public static class SharpieFaces
 	{
 		SharpieFace.Thinking => "🤔",
 		SharpieFace.Sweat => "😅",
-		SharpieFace.Happy => "😊",
+		SharpieFace.Smug => "😏",
 		SharpieFace.Sparkle => "✨",
 		SharpieFace.Confused => "🙋",
 		SharpieFace.Sad => "😢",

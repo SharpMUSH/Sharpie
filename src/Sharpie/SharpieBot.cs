@@ -280,7 +280,7 @@ public sealed class SharpieBot(
 			}
 			else
 			{
-				await ReactAsync(guild, trigger, SharpieFace.Happy);
+				await ReactAsync(guild, trigger, SharpieFace.Smug);
 			}
 		}
 		finally
