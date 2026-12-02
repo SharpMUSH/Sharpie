@@ -1,3 +1,4 @@
+using Sharpie.Core.Corpus;
 using Sharpie.Core.Answering;
 
 namespace Sharpie.Tests;
@@ -22,11 +23,26 @@ public class PromptTests
 	}
 
 	[Test]
+	public async Task TheSoftcodeGuideComesBeforeTheDocsMap()
+	{
+		var reference = SharpiePrompt.Reference("- Page | https://sharpmush.com/", "Use backticks.");
+
+		await Assert.That(reference).StartsWith("# Softcode guide\n\nUse backticks.");
+		await Assert.That(reference.IndexOf("# Docs map", StringComparison.Ordinal)).IsGreaterThan(reference.IndexOf("Use backticks.", StringComparison.Ordinal));
+		await Assert.That(SharpiePrompt.Reference("x", null)).IsEqualTo(SharpiePrompt.DocsMap("x"));
+	}
+
+	[Test]
+	public async Task TheSoftcodeGuideAddressIsTheOneTheIndexGivesIt() =>
+		await Assert.That(CorpusSource.GitHubUrl("SharpMUSH.Guide", "skills/writing-sharpmush-softcode/SKILL.md"))
+			.IsEqualTo(SharpiePrompt.SoftcodeGuideUrl);
+
+	[Test]
 	public async Task InstructionsAreTheSameEveryTime()
 	{
 		// The prompt cache matches byte for byte; anything that varies here (a date, a count) breaks it.
 		await Assert.That(SharpiePrompt.System).IsEqualTo(SharpiePrompt.System);
-		await Assert.That(SharpiePrompt.DocsMap("x")).IsEqualTo(SharpiePrompt.DocsMap("x"));
+		await Assert.That(SharpiePrompt.Reference("x", "guide")).IsEqualTo(SharpiePrompt.Reference("x", "guide"));
 		await Assert.That(SharpiePrompt.System).DoesNotContain(DateTime.UtcNow.Year.ToString(System.Globalization.CultureInfo.InvariantCulture));
 	}
 }

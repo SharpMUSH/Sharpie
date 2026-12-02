@@ -147,9 +147,10 @@ public sealed partial class DocsIndex(string path)
 
 	/// <summary>
 	/// A page as plain text, or null when no page has that address. An address with a <c>#fragment</c> naming
-	/// one of the page's sections starts at that section, so a long page's later parts can be read.
+	/// one of the page's sections starts at that section, so a long page's later parts can be read. A page
+	/// longer than <paramref name="limit"/> characters is cut at a section with a note.
 	/// </summary>
-	public string? ReadPage(string url)
+	public string? ReadPage(string url, int limit = MaxPageCharacters)
 	{
 		var parts = url.Trim().Split('#', 2);
 		var bare = parts[0];
@@ -201,9 +202,9 @@ public sealed partial class DocsIndex(string path)
 			}
 
 			text.Append('\n').Append(body).Append('\n');
-			if (text.Length > MaxPageCharacters)
+			if (text.Length > limit)
 			{
-				text.Length = MaxPageCharacters;
+				text.Length = limit;
 				text.Append("\n[The page continues; read it again from a later section's #address, or search for that part.]");
 				break;
 			}
