@@ -389,7 +389,13 @@ public sealed class SharpieBot(
 			lines.Add(message.Id == trigger.Id ? $"[Answer this] {who}: {text}" : $"{who}: {text}");
 		}
 
-		var transcript = new StringBuilder(lines[^1]);
+		var answerThis = lines[^1];
+		if (answerThis.Length > TranscriptCharacters)
+		{
+			answerThis = answerThis[..TranscriptCharacters] + "\n[The attachment continues past this point; it was cut to fit.]";
+		}
+
+		var transcript = new StringBuilder(answerThis);
 		for (var i = lines.Count - 2; i >= 0 && transcript.Length + lines[i].Length < TranscriptCharacters; i--)
 		{
 			transcript.Insert(0, lines[i] + "\n\n");
