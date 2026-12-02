@@ -115,6 +115,7 @@ public class LimitsTests
 	{
 		await Assert.That(SharpieFace.Thinking.EmojiName()).IsEqualTo("sharpie_thinking");
 		await Assert.That(SharpieFace.Sweat.EmojiName()).IsEqualTo("sharpie_sweat");
+		await Assert.That(SharpieFace.Happy.EmojiNames()).IsEquivalentTo(["sharpie_happy", "sharpie_min_happy"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 		await Assert.That(Enum.GetValues<SharpieFace>().Select(f => f.Fallback()).Distinct().Count()).IsEqualTo(Enum.GetValues<SharpieFace>().Length);
 	}
 

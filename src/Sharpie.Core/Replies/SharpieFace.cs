@@ -1,9 +1,9 @@
 namespace Sharpie.Core.Replies;
 
 /// <summary>
-/// Sharpie's moods. Each is a custom emoji from the Sharpie pack (SharpMUSH's
-/// <c>assets/branding/sharpie/discord</c>), found on the server by name, with a standard emoji for a
-/// server that has not uploaded it.
+/// Sharpie's moods. Each is a custom emoji from one of the Sharpie packs in SharpMUSH's
+/// <c>assets/branding/sharpie</c> (<c>discord</c>, else <c>discord-minimal</c>), found on the server by
+/// name, with a standard emoji for a server that has uploaded neither.
 /// </summary>
 public enum SharpieFace
 {
@@ -35,6 +35,10 @@ public enum SharpieFace
 public static class SharpieFaces
 {
 	public static string EmojiName(this SharpieFace face) => $"sharpie_{face.ToString().ToLowerInvariant()}";
+
+	/// <summary>The custom emoji names for this mood, in the order they are looked for.</summary>
+	public static IReadOnlyList<string> EmojiNames(this SharpieFace face) =>
+		[face.EmojiName(), $"sharpie_min_{face.ToString().ToLowerInvariant()}"];
 
 	public static string Fallback(this SharpieFace face) => face switch
 	{

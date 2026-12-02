@@ -19,7 +19,7 @@ jobs:
       - name: Check formatting
         run: dotnet format whitespace --folder . --verify-no-changes --exclude "**/bin/**" --exclude "**/obj/**"
       - name: Build
-        run: dotnet build tests/Sharpie.Tests -c Release
+        run: dotnet build Sharpie.slnx -c Release
       - name: Test
         run: dotnet run -c Release --no-build --project tests/Sharpie.Tests </dev/null
 

@@ -456,7 +456,9 @@ public sealed class SharpieBot(
 	}
 
 	private static IEmote Face(SocketGuild guild, SharpieFace face) =>
-		guild.Emotes.FirstOrDefault(e => e.Name == face.EmojiName()) is { } custom ? custom : new Emoji(face.Fallback());
+		face.EmojiNames().Select(name => guild.Emotes.FirstOrDefault(e => e.Name == name)).FirstOrDefault(e => e is not null) is { } custom
+			? custom
+			: new Emoji(face.Fallback());
 
 	private static Task ReactAsync(SocketGuild guild, IMessage message, SharpieFace face) =>
 		Try(() => message.AddReactionAsync(Face(guild, face)));

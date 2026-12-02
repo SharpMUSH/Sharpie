@@ -13,11 +13,11 @@ Sharpie answers SharpMUSH questions in Discord. It reads only the public documen
 
 ## Setting it up
 
-1. **Discord application.** At https://discord.com/developers/applications create an application named Sharpie. Set its icon from `assets/branding/sharpie` in the SharpMUSH repository. Under Bot, turn on the Message Content intent and copy the token.
+1. **Discord application.** At https://discord.com/developers/applications create an application named Sharpie. Use `assets/branding/sharpie/approved/png/sharpie-primary-badge.png` from the SharpMUSH repository as the bot's avatar. Under Bot, turn on the Message Content intent and copy the token.
 2. **Invite it.** Open this URL with your application id:
    `https://discord.com/oauth2/authorize?client_id=<APP_ID>&scope=bot+applications.commands&permissions=309237992512`
    That grants View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History, Add Reactions and Use External Emojis. Give it Manage Threads in `#help` only, so it can set tags.
-3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Without them Sharpie uses plain emoji.
+3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Sharpie uses `thinking`, `sweat`, `happy`, `sparkle`, `confused`, `sad`, `sleepy` and `annoyed`. The minimal pack in `discord-minimal/png-128` (`sharpie_min_…`) works too; Sharpie uses the main pack's emoji where both are uploaded. With neither, it uses plain emoji.
 4. **Forum and role.** Create a forum channel `#help` with the tags Answered, Needs a person, Softcode, Setup and Import. Create a Helper role for the people who take over hand-offs.
 5. **API key.** In the Claude Console create a workspace for Sharpie, set its monthly spend limit to $150, and create a key in it.
 6. **Run it.** On the server:
