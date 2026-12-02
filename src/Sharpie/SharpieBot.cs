@@ -21,6 +21,12 @@ public sealed class SharpieBot(
 {
 	private const string SolvedButton = "sharpie:solved";
 	private const string PersonButton = "sharpie:person";
+
+	/// <summary>
+	/// Sharpie's replies carry no link previews: every answer ends in a Sources line, and a preview for each
+	/// address would bury the answer under cards.
+	/// </summary>
+	private const MessageFlags NoLinkPreviews = MessageFlags.SuppressEmbeds;
 	private const string ThumbsDown = "👎";
 	private const int TranscriptMessages = 30;
 	private const int TranscriptCharacters = 12_000;
@@ -500,8 +506,8 @@ public sealed class SharpieBot(
 				: null;
 			var stickers = i == parts.Count - 1 && !answer.HandedOver ? Sticker(thread.Guild, SharpieFace.Smug) : null;
 			last = i == 0
-				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: stickers)
-				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: stickers);
+				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: stickers, flags: NoLinkPreviews)
+				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: stickers, flags: NoLinkPreviews);
 		}
 
 		return last;
@@ -524,9 +530,13 @@ public sealed class SharpieBot(
 		// The first part of an answer replies to the question; a last part that is not a reply had parts before it.
 		if (last is { Reference: not null } && ReplyText.Split(corrected) is [var single])
 		{
-			await last.ModifyAsync(m => m.Content = single);
+			await last.ModifyAsync(m =>
+			{
+				m.Content = single;
+				m.Flags = NoLinkPreviews;
+			});
 			var text = $"Edited my answer: {last.GetJumpUrl()}" + (note.Length > 0 ? $"\n{note}" : "");
-			await trigger.ReplyAsync(ReplyText.Split(text)[0], allowedMentions: AllowedMentions.None);
+			await trigger.ReplyAsync(ReplyText.Split(text)[0], allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
 			return last;
 		}
 
@@ -548,7 +558,7 @@ public sealed class SharpieBot(
 
 		text.Append($"<@&{options.HelperRoleId}> Sharpie handed this over: {reason}");
 		await thread.SendMessageAsync(text.ToString(), allowedMentions: new AllowedMentions { RoleIds = [options.HelperRoleId] },
-			stickers: Sticker(thread.Guild, face));
+			stickers: Sticker(thread.Guild, face), flags: NoLinkPreviews);
 	}
 
 	private async Task OnButtonAsync(SocketMessageComponent button)
