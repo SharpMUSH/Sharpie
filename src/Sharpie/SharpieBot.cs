@@ -315,7 +315,7 @@ public sealed class SharpieBot(
 		}
 
 		return $"""
-			A member asked in the SharpMUSH #help forum. Reply to the last message from a member.
+			A member asked in the SharpMUSH #sharpie-help forum. Reply to the last message from a member.
 
 			<post title="{thread.Name.Replace("\"", "'")}">
 			{transcript.ToString().Trim()}

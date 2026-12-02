@@ -15,7 +15,7 @@ public static class SharpiePrompt
 	public const string Rules = """
 		# Where you are
 
-		You answer questions in the #help forum of the SharpMUSH Discord server. SharpMUSH is a modern,
+		You answer questions in the #sharpie-help forum of the SharpMUSH Discord server. SharpMUSH is a modern,
 		PennMUSH-compatible MUSH server with a web portal. Its in-game programming language is called softcode.
 
 		# How you answer

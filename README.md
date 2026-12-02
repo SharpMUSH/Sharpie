@@ -4,7 +4,7 @@ Sharpie answers SharpMUSH questions in Discord. They read only the public docume
 
 ## How it works
 
-- Each question is a post in the `#help` forum. `/ask`, or a mention of Sharpie in another channel, opens a post for you.
+- Each question is a post in the `#sharpie-help` forum. `/ask`, or a mention of Sharpie in another channel, opens a post for you.
 - Sharpie reacts while they work: thinking, then sweating if the question takes a while. They look smug once they have answered, and sparkle when the asker presses Solved.
 - Every answer has two buttons. **Solved** (the asker or a Helper) tags the post Answered. **Get a person** tags it Needs a person and pings the Helper role. A 👎 on an answer does the same.
 - Once a Helper replies in a post, Sharpie stays out of it unless mentioned.
@@ -26,9 +26,9 @@ Whatever that saves goes back to members. Each question asked, Sharpie divides t
 1. **Discord application.** At https://discord.com/developers/applications create an application named Sharpie. Use `assets/branding/sharpie/approved/png/sharpie-primary-badge.png` from the SharpMUSH repository as the bot's avatar. Under Bot, turn on the Message Content intent and copy the token.
 2. **Invite them.** Open this URL with your application id:
    `https://discord.com/oauth2/authorize?client_id=<APP_ID>&scope=bot+applications.commands&permissions=309237992512`
-   That grants View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History, Add Reactions and Use External Emojis. Give them Manage Threads in `#help` only, so they can set tags.
+   That grants View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History, Add Reactions and Use External Emojis. Give them Manage Threads in `#sharpie-help` only, so they can set tags.
 3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Sharpie uses `thinking`, `sweat`, `smug`, `sparkle`, `confused`, `sad`, `sleepy` and `annoyed`. The minimal pack in `discord-minimal/png-128` (`sharpie_min_…`) works too; Sharpie uses the main pack's emoji where both are uploaded. With neither, they use plain emoji. Reactions can only be emoji, but the server's Sharpie stickers go on the messages they post: the hand-over (`sharpie_confused`, `sharpie_sad` or `sharpie_sleepy`) and the too-many-questions reply (`sharpie_annoyed`). A sticker is matched by name, ignoring case, spaces and underscores, so `Sharpie Sleepy` works too.
-4. **Forum and role.** Create a forum channel `#help` with the tags Answered, Needs a person, Softcode, Setup and Import. Create a Helper role for the people who take over hand-offs.
+4. **Forum and role.** Create a forum channel `#sharpie-help` with the tags Answered, Needs a person, Softcode, Setup and Import. Create a Helper role for the people who take over hand-offs.
 5. **API key.** In the Claude Console create a workspace for Sharpie, set its monthly spend limit to $150, and create a key in it.
 6. **Run it.** On the server:
 
