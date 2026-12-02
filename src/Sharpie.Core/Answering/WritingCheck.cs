@@ -4,10 +4,18 @@ namespace Sharpie.Core.Answering;
 
 /// <summary>
 /// Finds the phrases Sharpie must never write, from Wikipedia's "Signs of AI writing" and Sharpie's own list,
-/// in the prose of a reply. Code blocks and inline code are skipped, since softcode can contain any word.
+/// in the prose of a reply, and softcode left outside code where Discord would format it. Code blocks and
+/// inline code are skipped, since softcode can contain any word.
 /// </summary>
 public static partial class WritingCheck
 {
+	/// <summary>
+	/// The name shown for a backtick left in the prose: softcode written as plain text, or inline code closed
+	/// too early by a backtick inside it. Discord turns it into broken formatting.
+	/// </summary>
+	public const string BacktickOutsideCode =
+		"a backtick outside code (softcode goes in a ``` block, or in ``double backticks`` when it contains one)";
+
 	/// <summary>Each pattern with the name the rewrite request shows for it.</summary>
 	private static readonly (string Name, Regex Pattern)[] Patterns =
 	[
@@ -35,8 +43,17 @@ public static partial class WritingCheck
 	/// <summary>The banned phrases in the reply's prose, each named once, in the order of the list.</summary>
 	public static IReadOnlyList<string> Find(string reply)
 	{
-		var prose = InlineCode().Replace(CodeBlock().Replace(reply, " "), " ");
-		return Patterns.Where(p => p.Pattern.IsMatch(prose)).Select(p => p.Name).ToList();
+		var outsideBlocks = CodeBlock().Replace(reply, " ");
+		var prose = InlineCode().Replace(outsideBlocks, " ");
+		var found = Patterns.Where(p => p.Pattern.IsMatch(prose)).Select(p => p.Name).ToList();
+		// An attribute tree written as plain text, like DATA`42`TO, reads as a word with an inline code span
+		// in its middle, so it is looked for before single-backtick spans are taken out.
+		if (StrayBacktick().IsMatch(prose) || SplitTree().IsMatch(LongInlineCode().Replace(outsideBlocks, " ")))
+		{
+			found.Add(BacktickOutsideCode);
+		}
+
+		return found;
 	}
 
 	/// <summary>The request that asks Sharpie to rewrite a reply without the phrases found.</summary>
@@ -66,6 +83,18 @@ public static partial class WritingCheck
 
 	[GeneratedRegex(@",\s+(ensuring|highlighting|underscoring|showcasing|emphasizing|reflecting|making it)\b", RegexOptions.IgnoreCase)]
 	private static partial Regex TrailingClause();
+
+	/// <summary>An inline code span opened and closed by two or more backticks, which may hold single ones.</summary>
+	[GeneratedRegex(@"(?<!`)(?<t>``+)(?!`)[^\n]*?(?<!`)\k<t>(?!`)")]
+	private static partial Regex LongInlineCode();
+
+	/// <summary>A single-backtick span with a letter or digit against both of its ends: <c>DATA`42`TO</c>.</summary>
+	[GeneratedRegex(@"\w`[^`\s]+`\w")]
+	private static partial Regex SplitTree();
+
+	/// <summary>A backtick that no code span or block took, and that no backslash escapes.</summary>
+	[GeneratedRegex(@"(?<!\\)`")]
+	private static partial Regex StrayBacktick();
 
 	[GeneratedRegex(@"—")]
 	private static partial Regex EmDash();
