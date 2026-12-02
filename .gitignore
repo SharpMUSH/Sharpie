@@ -55,3 +55,10 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Sharpie runtime data and secrets
+*.user
+.vs/
+.idea/
+data/
+secrets/
