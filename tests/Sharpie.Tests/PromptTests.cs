@@ -38,6 +38,15 @@ public class PromptTests
 			.IsEqualTo(SharpiePrompt.SoftcodeGuideUrl);
 
 	[Test]
+	public async Task SharpieDoesNotVouchForTheirOwnReading()
+	{
+		await Assert.That(SharpiePrompt.Personality).DoesNotContain("which you will mention");
+		await Assert.That(SharpiePrompt.Personality).DoesNotContain("with a lot of");
+		await Assert.That(SharpiePrompt.Personality).Contains("Vouching for yourself");
+		await Assert.That(SharpiePrompt.Personality).Contains("Labels that announce the next sentence");
+	}
+
+	[Test]
 	public async Task InstructionsAreTheSameEveryTime()
 	{
 		// The prompt cache matches byte for byte; anything that varies here (a date, a count) breaks it.

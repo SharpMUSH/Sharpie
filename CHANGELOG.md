@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sharpie no longer vouches for their own reading ("every page I've read agrees") or announces the next sentence ("The rule:", "One trap:", "Well, actually"); the personality had asked for both.
 - Sharpie answers questions in the `#help` forum from the public SharpMUSH docs, with sources, reactions and stickers that show what they are doing, Solved and Get a person buttons, per-member and spend limits, and a 30-day log.
 - The bot token and API key are Docker secrets readable only by the container's user; the container runs read-only, without capabilities or privilege escalation.
 - Sharpie has a personality file: a smug coder, they/them, with no cat mannerisms and a list of phrases they never use.
