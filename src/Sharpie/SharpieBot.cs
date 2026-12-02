@@ -413,14 +413,17 @@ public sealed class SharpieBot(
 	/// <summary>A text attachment, cut at the size limit, or a note saying why it could not be read.</summary>
 	private async Task<string> ReadAttachmentAsync(IAttachment attachment)
 	{
+		// HttpClient.Timeout stops at the headers when the body is streamed, so the whole read gets its own limit.
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+		limit.CancelAfter(TimeSpan.FromSeconds(10));
 		try
 		{
-			using var response = await Attachments.GetAsync(attachment.Url, HttpCompletionOption.ResponseHeadersRead, stopping);
+			using var response = await Attachments.GetAsync(attachment.Url, HttpCompletionOption.ResponseHeadersRead, limit.Token);
 			response.EnsureSuccessStatusCode();
-			await using var stream = await response.Content.ReadAsStreamAsync(stopping);
+			await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
 			var buffer = new byte[options.MaxAttachmentBytes];
 			var read = 0;
-			while (read < buffer.Length && await stream.ReadAsync(buffer.AsMemory(read), stopping) is var n and > 0)
+			while (read < buffer.Length && await stream.ReadAsync(buffer.AsMemory(read), limit.Token) is var n and > 0)
 			{
 				read += n;
 			}
@@ -428,7 +431,7 @@ public sealed class SharpieBot(
 			var text = Encoding.UTF8.GetString(buffer, 0, read);
 			return attachment.Size > read ? text + $"\n[The attachment continues; only the first {read:N0} bytes were read.]" : text;
 		}
-		catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !stopping.IsCancellationRequested))
+		catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !stopping.IsCancellationRequested))
 		{
 			return "[The attachment could not be read.]";
 		}
