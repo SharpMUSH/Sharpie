@@ -7,5 +7,5 @@
 - Sharpie has a personality file: a smug coder, they/them, with no cat mannerisms and a list of phrases they never use.
 - The README opens with Sharpie's smug portrait and a table of their moods.
 - Every request carries the whole softcode guide in the cached prefix, so softcode answers follow it without searching for it.
-- An answer carries the server's smug Sharpie sticker, and the startup log names the stickers Sharpie found.
+- An answer carries the server's smug Sharpie sticker, and the startup log names the stickers Sharpie found. A sticker may name the mood first, as in `Smug Sharpie`.
 - The instructions and a map of every docs page stay in Claude's one-hour prompt cache, renewed while the forum is quiet, and the per-member limits grow when the last week's questions cost less than planned.
