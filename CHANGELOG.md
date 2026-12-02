@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sharpie's answers, edits and hand-overs carry no link previews, so the Sources line no longer adds a card for every address.
 - Asked to correct their answer, Sharpie edits it in place, keeping its buttons, and posts a new reply that links to it and says what changed. An answer split over several messages gets the correction as a new answer instead.
 - Sharpie is told how Discord formats a message: softcode always goes in code, an attribute tree inline is wrapped in double backticks, and characters meant literally are escaped. A reply that leaves a backtick outside code, such as ``DATA`42`TO`` written as plain text, is sent back for one rewrite.
 - Sharpie answers questions in the `#help` forum from the public SharpMUSH docs, with sources, reactions and stickers that show what they are doing, Solved and Get a person buttons, per-member and spend limits, and a 30-day log.
