@@ -114,6 +114,12 @@ public sealed class SharpieBot(
 			.WithDescription("Ask Sharpie a SharpMUSH question. It opens a post in the help forum.")
 			.AddOption("question", ApplicationCommandOptionType.String, "Your question", isRequired: true, maxLength: MaxOpenedQuestionCharacters)
 			.Build());
+		logger.LogInformation("Registered /ask in {Guild}", guild.Name);
+
+		var moods = Enum.GetValues<SharpieFace>().Where(face => guild.Stickers.Any(s => face.IsSticker(s.Name))).ToList();
+		logger.LogInformation("Stickers found: {Stickers}; moods with a sticker: {Moods}",
+			guild.Stickers.Count == 0 ? "none" : string.Join(", ", guild.Stickers.Select(s => s.Name)),
+			moods.Count == 0 ? "none" : string.Join(", ", moods));
 	}
 
 	private SocketForumChannel? HelpForum => client.GetGuild(options.GuildId)?.GetForumChannel(options.HelpForumId);
@@ -484,9 +490,10 @@ public sealed class SharpieBot(
 					.WithButton("Get a person", PersonButton, ButtonStyle.Secondary)
 					.Build()
 				: null;
+			var stickers = i == parts.Count - 1 && !answer.HandedOver ? Sticker(thread.Guild, SharpieFace.Smug) : null;
 			last = i == 0
-				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons)
-				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons);
+				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: stickers)
+				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: stickers);
 		}
 
 		return last;
