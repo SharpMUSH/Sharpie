@@ -478,15 +478,17 @@ public sealed class SharpieBot(
 		IUserMessage? last = null;
 		for (var i = 0; i < parts.Count; i++)
 		{
-			var buttons = i == parts.Count - 1 && !answer.HandedOver
+			var answered = i == parts.Count - 1 && !answer.HandedOver;
+			var buttons = answered
 				? new ComponentBuilder()
 					.WithButton("Solved", SolvedButton, ButtonStyle.Success)
 					.WithButton("Get a person", PersonButton, ButtonStyle.Secondary)
 					.Build()
 				: null;
+			var sticker = answered ? Sticker(thread.Guild, SharpieFace.Smug) : null;
 			last = i == 0
-				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons)
-				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons);
+				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: sticker)
+				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: sticker);
 		}
 
 		return last;
