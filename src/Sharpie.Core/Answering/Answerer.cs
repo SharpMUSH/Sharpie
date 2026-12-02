@@ -134,9 +134,22 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 			if (response.StopReason != "tool_use" || results.Count == 0)
 			{
 				var reply = text.ToString().Trim();
-				return reply.Length == 0
-					? new Answer("", handOver ?? "Sharpie wrote no reply.", cost, pages)
-					: new Answer(reply, handOver, cost, pages);
+				if (reply.Length == 0)
+				{
+					return new Answer("", handOver ?? "Sharpie wrote no reply.", cost, pages);
+				}
+
+				var found = handOver is null ? WritingCheck.Find(reply) : [];
+				if (found.Count > 0)
+				{
+					messages.Add(new BetaAssistantMessageParam { Content = assistant });
+					var (rewritten, rewriteCost) = await RewriteAsync(messages, found, cancellation);
+					spent(rewriteCost);
+					cost += rewriteCost;
+					reply = rewritten ?? reply;
+				}
+
+				return new Answer(reply, handOver, cost, pages);
 			}
 
 			messages.Add(new BetaAssistantMessageParam { Content = assistant });
@@ -144,6 +157,33 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		}
 
 		return new Answer("", handOver ?? "Sharpie ran out of steps before answering.", cost, pages);
+	}
+
+	/// <summary>
+	/// Asks once for the reply again without the wording <see cref="WritingCheck"/> found. Null when the rewrite
+	/// is empty, was cut off, or is no better, so the first reply stands.
+	/// </summary>
+	private async Task<(string? Reply, decimal Cost)> RewriteAsync(List<BetaMessageParam> messages, IReadOnlyList<string> found, CancellationToken cancellation)
+	{
+		messages.Add(new BetaUserMessageParam { Content = WritingCheck.RewriteRequest(found) });
+		var response = await SendAsync(Request(messages, options.MaxTokens, cacheTail: true), cancellation);
+		var cost = Cost(options.Model, response.Usage);
+		if (response.StopReason == "max_tokens" || response.StopReason == "refusal" || response.StopReason == "tool_use")
+		{
+			return (null, cost);
+		}
+
+		var text = new StringBuilder();
+		foreach (var block in response.Content)
+		{
+			if (block.TryPickText(out var textBlock))
+			{
+				text.Append(textBlock.Text);
+			}
+		}
+
+		var reply = text.ToString().Trim();
+		return (reply.Length == 0 || WritingCheck.Find(reply).Count >= found.Count ? null : reply, cost);
 	}
 
 	/// <summary>
