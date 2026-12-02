@@ -24,8 +24,8 @@ Sharpie answers SharpMUSH questions in Discord. It reads only the public documen
 
    ```bash
    mkdir -p /opt/sharpie/secrets && cd /opt/sharpie
-   curl -fsSLO https://raw.githubusercontent.com/SharpMUSH/SharpMUSH.Sharpie/main/deploy/compose.yaml
-   curl -fsSL -o .env https://raw.githubusercontent.com/SharpMUSH/SharpMUSH.Sharpie/main/deploy/.env.example
+   curl -fsSLO https://raw.githubusercontent.com/SharpMUSH/Sharpie/main/deploy/compose.yaml
+   curl -fsSL -o .env https://raw.githubusercontent.com/SharpMUSH/Sharpie/main/deploy/.env.example
    # fill in the server, forum and Helper role ids in .env
    printf '%s' '<bot token>' > secrets/discord_token
    printf '%s' '<api key>' > secrets/anthropic_api_key
