@@ -14,6 +14,14 @@ public class PromptTests
 	}
 
 	[Test]
+	public async Task SharpieLooksLikeACatButDoesNotActLikeOne()
+	{
+		await Assert.That(SharpiePrompt.Personality).Contains("No cat mannerisms");
+		await Assert.That(SharpiePrompt.Personality).DoesNotContain("*tail flick*");
+		await Assert.That(SharpiePrompt.Personality).DoesNotContain("(=^");
+	}
+
+	[Test]
 	public async Task InstructionsAreTheSameEveryTime()
 	{
 		// The prompt cache matches byte for byte; anything that varies here (a date, a count) breaks it.
