@@ -88,6 +88,14 @@ public class MarkdownPageTests
 	}
 
 	[Test]
+	public async Task ACommentHidesTheFencesInsideIt()
+	{
+		var page = MarkdownPage.Parse("u", "docs", "x", "Before.\n<!--\n```\nhidden\n```\n-->\nAfter.\n");
+
+		await Assert.That(page.Sections[0].Text).IsEqualTo("Before.\n\nAfter.");
+	}
+
+	[Test]
 	[Arguments("guides/roles.mdx", "https://sharpmush.com/guides/roles/")]
 	[Arguments("index.mdx", "https://sharpmush.com/")]
 	[Arguments("about/index.md", "https://sharpmush.com/about/")]

@@ -134,6 +134,7 @@ public static partial class MarkdownPage
 		var output = new StringBuilder(body.Length);
 		var prose = new StringBuilder();
 		Fence? fence = null;
+		var inComment = false;
 
 		void FlushProse()
 		{
@@ -166,6 +167,21 @@ public static partial class MarkdownPage
 				continue;
 			}
 
+			// A comment that has not closed yet hides everything up to its end, fence-like lines included.
+			if (inComment)
+			{
+				prose.Append(line).Append('\n');
+				inComment = !line.Contains("-->", StringComparison.Ordinal);
+				continue;
+			}
+
+			if (OpensComment(line))
+			{
+				prose.Append(line).Append('\n');
+				inComment = true;
+				continue;
+			}
+
 			if (Fence.OpenedBy(line) is { } opened)
 			{
 				FlushProse();
@@ -179,6 +195,13 @@ public static partial class MarkdownPage
 
 		FlushProse();
 		return BlankRuns().Replace(output.ToString(), "\n\n").Trim();
+	}
+
+	/// <summary>Whether a line leaves an HTML comment open at its end.</summary>
+	private static bool OpensComment(string line)
+	{
+		var open = line.LastIndexOf("<!--", StringComparison.Ordinal);
+		return open >= 0 && line.IndexOf("-->", open + 4, StringComparison.Ordinal) < 0;
 	}
 
 	/// <summary>The components a page imports, from its <c>import</c> lines outside code blocks.</summary>
