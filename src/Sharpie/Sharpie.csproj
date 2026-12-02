@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+	<ItemGroup>
+		<PackageReference Include="Discord.Net.WebSocket" Version="3.20.2" />
+		<PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="../Sharpie.Core/Sharpie.Core.csproj" />
+	</ItemGroup>
+
+</Project>

@@ -1,0 +1,623 @@
+using System.Collections.Concurrent;
+using System.Text;
+using Discord;
+using Discord.WebSocket;
+using Microsoft.Extensions.Options;
+using Sharpie.Core.Answering;
+using Sharpie.Core.Limits;
+using Sharpie.Core.Replies;
+
+namespace Sharpie;
+
+/// <summary>Sharpie on Discord: reads the help forum, answers, and hands questions to people.</summary>
+public sealed class SharpieBot(
+	IOptions<SharpieOptions> settings,
+	IndexService index,
+	Answerer answerer,
+	SharpieLog log,
+	MemberLimiter limiter,
+	TimeProvider time,
+	ILogger<SharpieBot> logger) : BackgroundService
+{
+	private const string SolvedButton = "sharpie:solved";
+	private const string PersonButton = "sharpie:person";
+	private const string ThumbsDown = "👎";
+	private const int TranscriptMessages = 30;
+	private const int TranscriptCharacters = 12_000;
+	private const int MessageLimit = 2000;
+
+	/// <summary>Room left for the question in a post Sharpie opens, after the line naming who asked where.</summary>
+	public const int MaxOpenedQuestionCharacters = 1800;
+
+	private static readonly HttpClient Attachments = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+	private readonly SharpieOptions options = settings.Value;
+	private readonly SemaphoreSlim working = new(settings.Value.Concurrency);
+	private readonly ConcurrentDictionary<ulong, SemaphoreSlim> posts = new();
+	private readonly SpendLimits spendLimits = new(settings.Value.MonthlyLimitUsd, settings.Value.DailyLimitUsd);
+	private readonly DiscordSocketClient client = new(new DiscordSocketConfig
+	{
+		GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMessages | GatewayIntents.GuildMessageReactions
+			| GatewayIntents.MessageContent | GatewayIntents.GuildEmojis, // emoji and stickers
+		LogLevel = LogSeverity.Info,
+	});
+
+	private CancellationToken stopping;
+
+	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+	{
+		stopping = stoppingToken;
+		client.Log += message =>
+		{
+			logger.Log(message.Severity switch
+			{
+				LogSeverity.Critical => LogLevel.Critical,
+				LogSeverity.Error => LogLevel.Error,
+				LogSeverity.Warning => LogLevel.Warning,
+				LogSeverity.Info => LogLevel.Information,
+				_ => LogLevel.Debug,
+			}, message.Exception, "{Source}: {Message}", message.Source, message.Message);
+			return Task.CompletedTask;
+		};
+		client.Ready += RegisterCommandsAsync;
+		client.MessageReceived += message => Detach(() => OnMessageAsync(message));
+		client.SlashCommandExecuted += command => Detach(() => OnAskAsync(command));
+		client.ButtonExecuted += button => Detach(() => OnButtonAsync(button));
+		client.ReactionAdded += (message, channel, reaction) => Detach(() => OnReactionAsync(message, channel, reaction));
+
+		await index.Ready.WaitAsync(stoppingToken);
+		await client.LoginAsync(TokenType.Bot, Secrets.Required("DISCORD_TOKEN"));
+		await client.StartAsync();
+
+		using var purge = new PeriodicTimer(TimeSpan.FromHours(6), time);
+		do
+		{
+			log.Purge(TimeSpan.FromDays(options.LogRetentionDays));
+		}
+		while (await purge.WaitForNextTickAsync(stoppingToken));
+	}
+
+	public override async Task StopAsync(CancellationToken cancellationToken)
+	{
+		await client.StopAsync();
+		await base.StopAsync(cancellationToken);
+	}
+
+	/// <summary>Runs a handler off the gateway's thread, so a slow answer never holds up other events.</summary>
+	private Task Detach(Func<Task> handler)
+	{
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				await handler();
+			}
+			catch (Exception e) when (e is not OperationCanceledException)
+			{
+				logger.LogError(e, "A Discord event handler failed");
+			}
+		}, stopping);
+		return Task.CompletedTask;
+	}
+
+	private async Task RegisterCommandsAsync()
+	{
+		var guild = client.GetGuild(options.GuildId);
+		if (guild is null)
+		{
+			logger.LogError("Sharpie is not in the server {Guild}; check Sharpie__GuildId and the invite", options.GuildId);
+			return;
+		}
+
+		await guild.CreateApplicationCommandAsync(new SlashCommandBuilder()
+			.WithName("ask")
+			.WithDescription("Ask Sharpie a SharpMUSH question. It opens a post in the help forum.")
+			.AddOption("question", ApplicationCommandOptionType.String, "Your question", isRequired: true, maxLength: MaxOpenedQuestionCharacters)
+			.Build());
+	}
+
+	private SocketForumChannel? HelpForum => client.GetGuild(options.GuildId)?.GetForumChannel(options.HelpForumId);
+
+	private bool InHelpForum(IChannel channel) => channel is SocketThreadChannel { ParentChannel.Id: var parent } && parent == options.HelpForumId;
+
+	private async Task OnMessageAsync(SocketMessage message)
+	{
+		if (message is not SocketUserMessage userMessage || message.Author.IsBot || message.Author.IsWebhook
+			|| message.Channel is not SocketGuildChannel { Guild.Id: var guildId } || guildId != options.GuildId)
+		{
+			return;
+		}
+
+		var mentioned = message.MentionedUsers.Any(u => u.Id == client.CurrentUser.Id);
+		if (InHelpForum(message.Channel))
+		{
+			var thread = (SocketThreadChannel)message.Channel;
+			if (await ShouldAnswerAsync(thread, userMessage, mentioned))
+			{
+				await AnswerInPostAsync(thread, userMessage, message.Author);
+			}
+
+			return;
+		}
+
+		if (mentioned)
+		{
+			var question = message.Content.Replace(client.CurrentUser.Mention, "").Replace($"<@!{client.CurrentUser.Id}>", "").Trim();
+			if (question.Length == 0)
+			{
+				return;
+			}
+
+			if (question.Length > MaxOpenedQuestionCharacters)
+			{
+				await userMessage.ReplyAsync(TooLong(MaxOpenedQuestionCharacters), allowedMentions: AllowedMentions.None);
+				return;
+			}
+
+			if (!FitsInPost(message.Author, message.Channel, question))
+			{
+				await userMessage.ReplyAsync(TooManyLines, allowedMentions: AllowedMentions.None);
+				return;
+			}
+
+			var post = await OpenPostAsync(message.Author, message.Channel, question);
+			if (post is not null)
+			{
+				await userMessage.ReplyAsync($"I opened a post for this in the help forum: {post.Mention}", allowedMentions: AllowedMentions.None);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Sharpie answers the opening message of a post and follow-ups after it, until the post is handed to a
+	/// person or a Helper replies. After that it answers only when someone @mentions it.
+	/// </summary>
+	private async Task<bool> ShouldAnswerAsync(SocketThreadChannel thread, SocketUserMessage message, bool mentioned)
+	{
+		if (mentioned)
+		{
+			return true;
+		}
+
+		if (await IsHelperAsync(thread.Guild, message.Author.Id))
+		{
+			return false;
+		}
+
+		if (message.Id == thread.Id)
+		{
+			return true;
+		}
+
+		if (log.WasHandedOver(thread.Id))
+		{
+			return false;
+		}
+
+		if (NeedsPersonTagId() is { } needsPerson && thread.AppliedTags.Contains(needsPerson))
+		{
+			return false;
+		}
+
+		var recent = (await thread.GetMessagesAsync(TranscriptMessages).FlattenAsync()).OrderBy(m => m.Id).ToList();
+		var lastSharpie = recent.LastOrDefault(m => m.Author.Id == client.CurrentUser.Id)?.Id ?? 0;
+		foreach (var later in recent.Where(m => m.Id > lastSharpie && m.Id != message.Id && !m.Author.IsBot))
+		{
+			if (await IsHelperAsync(thread.Guild, later.Author.Id))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private async Task<bool> IsHelperAsync(SocketGuild guild, ulong member) =>
+		await ((IGuild)guild).GetUserAsync(member) is { } user && user.RoleIds.Contains(options.HelperRoleId);
+
+	private async Task OnAskAsync(SocketSlashCommand command)
+	{
+		if (command.CommandName != "ask")
+		{
+			return;
+		}
+
+		await command.DeferAsync(ephemeral: true);
+		var question = command.Data.Options.FirstOrDefault(o => o.Name == "question")?.Value as string ?? "";
+		if (!FitsInPost(command.User, command.Channel, question))
+		{
+			await command.FollowupAsync(TooManyLines, ephemeral: true);
+			return;
+		}
+
+		var post = await OpenPostAsync(command.User, command.Channel, question);
+		await command.FollowupAsync(post is null
+			? "I couldn't open a post in the help forum. Please open one there yourself."
+			: $"I opened a post for your question: {post.Mention}", ephemeral: true);
+	}
+
+	/// <summary>
+	/// The first message of a post opened for a question asked elsewhere. Quoting adds two characters a line,
+	/// so a question of many short lines can be under the question limit and still too long for one message.
+	/// </summary>
+	private static string PostOpening(IUser asker, IChannel from, string question) =>
+		$"{asker.Mention} asked in <#{from.Id}>:\n{Quote(question)}";
+
+	private static bool FitsInPost(IUser asker, IChannel from, string question) =>
+		PostOpening(asker, from, question).Length <= MessageLimit;
+
+	/// <summary>Opens a help forum post for a question asked elsewhere, and answers it there.</summary>
+	private async Task<SocketThreadChannel?> OpenPostAsync(IUser asker, IChannel from, string question)
+	{
+		if (HelpForum is not { } forum || question.Trim().Length == 0)
+		{
+			return null;
+		}
+
+		var text = PostOpening(asker, from, question);
+		if (text.Length > MessageLimit)
+		{
+			return null;
+		}
+
+		var title = question.ReplaceLineEndings(" ").Trim();
+		title = title.Length > 90 ? title[..87] + "…" : title;
+		var post = await forum.CreatePostAsync(title, ThreadArchiveDuration.OneWeek, text: text, allowedMentions: AllowedMentions.None);
+		log.RecordAsker(post.Id, asker.Id);
+
+		var thread = await CachedThreadAsync(post.Id);
+		if (thread is not null && await post.GetMessageAsync(post.Id) is IUserMessage starter)
+		{
+			await AnswerInPostAsync(thread, starter, asker);
+		}
+
+		return thread;
+	}
+
+	/// <summary>A post Sharpie just created, once the gateway has told it about the post: up to five seconds.</summary>
+	private async Task<SocketThreadChannel?> CachedThreadAsync(ulong id)
+	{
+		for (var wait = 0; wait < 20; wait++)
+		{
+			if (client.GetChannel(id) is SocketThreadChannel thread)
+			{
+				return thread;
+			}
+
+			await Task.Delay(TimeSpan.FromMilliseconds(250), time, stopping);
+		}
+
+		logger.LogWarning("Post {Thread} never reached the gateway cache; it was not answered", id);
+		return null;
+	}
+
+	private const string TooManyLines =
+		"Quoted into a post, that's too long for one message! Use fewer line breaks, or open a post in the help forum and attach long code as a text file.";
+
+	private static string TooLong(int limit) =>
+		$"That's a lot to read at once! Could you trim it to {limit:N0} characters? Attach long code as a text file instead.";
+
+	/// <summary>Answers one message of a post. Messages of the same post are answered one at a time, in order.</summary>
+	private async Task AnswerInPostAsync(SocketThreadChannel thread, IUserMessage trigger, IUser asker)
+	{
+		var post = posts.GetOrAdd(thread.Id, _ => new SemaphoreSlim(1));
+		await post.WaitAsync(stopping);
+		try
+		{
+			await AnswerOneAsync(thread, trigger, asker);
+		}
+		finally
+		{
+			post.Release();
+		}
+	}
+
+	private async Task AnswerOneAsync(SocketThreadChannel thread, IUserMessage trigger, IUser asker)
+	{
+		var guild = thread.Guild;
+		if (trigger.Content.Length > options.MaxQuestionCharacters)
+		{
+			await trigger.ReplyAsync(TooLong(options.MaxQuestionCharacters), allowedMentions: AllowedMentions.None);
+			return;
+		}
+
+		if (limiter.TryAsk(asker.Id) is { } again)
+		{
+			await ReactAsync(guild, trigger, SharpieFace.Annoyed);
+			await trigger.ReplyAsync($"You've asked me a lot today. I can take your next question <t:{again.ToUnixTimeSeconds()}:R>; a Helper can still answer here.",
+				allowedMentions: AllowedMentions.None, stickers: Sticker(guild, SharpieFace.Annoyed));
+			return;
+		}
+
+		if (log.OverLimit(spendLimits))
+		{
+			await HandOverAsync(thread, trigger, "Sharpie has used up its answering budget for now.",
+				"I'm resting for now, so a person will answer this one.", SharpieFace.Sleepy);
+			return;
+		}
+
+		await working.WaitAsync(stopping);
+		try
+		{
+			// A question that waited for its turn may find the budget spent by the ones before it.
+			if (log.OverLimit(spendLimits))
+			{
+				await HandOverAsync(thread, trigger, "Sharpie has used up its answering budget for now.",
+					"I'm resting for now, so a person will answer this one.", SharpieFace.Sleepy);
+				return;
+			}
+
+			await ReactAsync(guild, trigger, SharpieFace.Thinking);
+			using var typing = thread.EnterTypingState();
+			var question = await TranscriptAsync(thread, trigger);
+			Answer answer;
+			try
+			{
+				answer = await answerer.AnswerAsync(question, async stage =>
+				{
+					if (stage == AnswerStage.ThinkingHard)
+					{
+						await UnreactAsync(guild, trigger, SharpieFace.Thinking);
+						await ReactAsync(guild, trigger, SharpieFace.Sweat);
+					}
+				}, log.RecordSpend, stopping);
+			}
+			catch (Exception e) when (e is not OperationCanceledException)
+			{
+				logger.LogError(e, "Answering in post {Thread} failed", thread.Id);
+				await ClearWorkingAsync(guild, trigger);
+				await HandOverAsync(thread, trigger, "Sharpie could not reach Claude.",
+					"I can't think straight right now, so a person will answer this one.", SharpieFace.Sleepy);
+				return;
+			}
+
+			await ClearWorkingAsync(guild, trigger);
+			var posted = await PostReplyAsync(thread, trigger, answer);
+			log.RecordAnswer(thread.Id, posted?.Id ?? 0, asker.Username, question, answer.Text, answer.HandOverReason, answer.CostUsd);
+			if (answer.HandedOver)
+			{
+				await HandOverAsync(thread, trigger, answer.HandOverReason!, null, SharpieFace.Confused);
+			}
+			else
+			{
+				await ReactAsync(guild, trigger, SharpieFace.Smug);
+			}
+		}
+		finally
+		{
+			working.Release();
+		}
+	}
+
+	/// <summary>
+	/// The post as Sharpie reads it: its title, then its recent messages in order, with text attachments. The
+	/// message to answer is marked, and is always kept, even when older messages are dropped to fit.
+	/// </summary>
+	private async Task<string> TranscriptAsync(SocketThreadChannel thread, IUserMessage trigger)
+	{
+		var messages = (await thread.GetMessagesAsync(trigger.Id, Direction.Before, TranscriptMessages - 1).FlattenAsync())
+			.OrderBy(m => m.Id)
+			.Append(trigger)
+			.ToList();
+		var lines = new List<string>();
+		foreach (var message in messages)
+		{
+			var who = message.Author.Id == client.CurrentUser.Id
+				? "Sharpie (you)"
+				: (message.Author as IGuildUser)?.DisplayName ?? message.Author.GlobalName ?? message.Author.Username;
+			var text = new StringBuilder(message.Content);
+			foreach (var attachment in message.Attachments.Where(IsReadableText))
+			{
+				text.Append($"\n[Attached {attachment.Filename}]\n").Append(await ReadAttachmentAsync(attachment));
+			}
+
+			lines.Add(message.Id == trigger.Id ? $"[Answer this] {who}: {text}" : $"{who}: {text}");
+		}
+
+		const string cut = "\n[The attachment continues past this point; it was cut to fit.]";
+		var answerThis = lines[^1];
+		if (answerThis.Length > TranscriptCharacters)
+		{
+			answerThis = answerThis[..(TranscriptCharacters - cut.Length)] + cut;
+		}
+
+		var transcript = new StringBuilder(answerThis);
+		for (var i = lines.Count - 2; i >= 0 && transcript.Length + lines[i].Length + 2 <= TranscriptCharacters; i--)
+		{
+			transcript.Insert(0, lines[i] + "\n\n");
+		}
+
+		return $"""
+			A member asked in the SharpMUSH #sharpie-help forum. Reply to the message marked [Answer this].
+
+			<post title="{thread.Name.Replace("\"", "'")}">
+			{transcript.ToString().Trim()}
+			</post>
+			""";
+	}
+
+	private static bool IsReadableText(IAttachment attachment) =>
+		(attachment.ContentType?.StartsWith("text/", StringComparison.Ordinal) ?? false)
+		|| attachment.Filename.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+		|| attachment.Filename.EndsWith(".mush", StringComparison.OrdinalIgnoreCase)
+		|| attachment.Filename.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+
+	/// <summary>A text attachment, cut at the size limit, or a note saying why it could not be read.</summary>
+	private async Task<string> ReadAttachmentAsync(IAttachment attachment)
+	{
+		// HttpClient.Timeout stops at the headers when the body is streamed, so the whole read gets its own limit.
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+		limit.CancelAfter(TimeSpan.FromSeconds(10));
+		try
+		{
+			using var response = await Attachments.GetAsync(attachment.Url, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+			response.EnsureSuccessStatusCode();
+			await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
+			var buffer = new byte[options.MaxAttachmentBytes];
+			var read = 0;
+			while (read < buffer.Length && await stream.ReadAsync(buffer.AsMemory(read), limit.Token) is var n and > 0)
+			{
+				read += n;
+			}
+
+			var text = Encoding.UTF8.GetString(buffer, 0, read);
+			return attachment.Size > read ? text + $"\n[The attachment continues; only the first {read:N0} bytes were read.]" : text;
+		}
+		catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !stopping.IsCancellationRequested))
+		{
+			return "[The attachment could not be read.]";
+		}
+	}
+
+	private async Task<IUserMessage?> PostReplyAsync(SocketThreadChannel thread, IUserMessage trigger, Answer answer)
+	{
+		var text = answer.Text.Length > 0
+			? ReplyText.RemoveForeignLinks(answer.Text)
+			: "I couldn't find this in the docs, so I've asked a Helper to take a look.";
+		var parts = ReplyText.Split(text);
+		IUserMessage? last = null;
+		for (var i = 0; i < parts.Count; i++)
+		{
+			var buttons = i == parts.Count - 1 && !answer.HandedOver
+				? new ComponentBuilder()
+					.WithButton("Solved", SolvedButton, ButtonStyle.Success)
+					.WithButton("Get a person", PersonButton, ButtonStyle.Secondary)
+					.Build()
+				: null;
+			last = i == 0
+				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons)
+				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons);
+		}
+
+		return last;
+	}
+
+	/// <summary>Tags the post for a person and pings the Helper role, with Sharpie's reason.</summary>
+	private async Task HandOverAsync(SocketThreadChannel thread, IUserMessage trigger, string reason, string? reply, SharpieFace face)
+	{
+		log.RecordHandOver(thread.Id);
+		reason = ReplyText.RemoveForeignLinks(reason);
+		await ReactAsync(thread.Guild, trigger, face);
+		await AddTagAsync(thread, NeedsPersonTagId());
+		var text = new StringBuilder();
+		if (reply is not null)
+		{
+			text.Append(reply).Append("\n\n");
+		}
+
+		text.Append($"<@&{options.HelperRoleId}> Sharpie handed this over: {reason}");
+		await thread.SendMessageAsync(text.ToString(), allowedMentions: new AllowedMentions { RoleIds = [options.HelperRoleId] },
+			stickers: Sticker(thread.Guild, face));
+	}
+
+	private async Task OnButtonAsync(SocketMessageComponent button)
+	{
+		if (button.Channel is not SocketThreadChannel thread || !InHelpForum(thread))
+		{
+			return;
+		}
+
+		switch (button.Data.CustomId)
+		{
+			case SolvedButton:
+				var asker = log.AskerOf(thread.Id) ?? ((IThreadChannel)thread).OwnerId;
+				if (button.User.Id != asker && !await IsHelperAsync(thread.Guild, button.User.Id))
+				{
+					await button.RespondAsync("Only the person who asked can mark this solved.", ephemeral: true);
+					return;
+				}
+
+				await button.DeferAsync();
+				log.SetVerdict(button.Message.Id, "solved");
+				await AddTagAsync(thread, AnsweredTagId());
+				await ReactAsync(thread.Guild, button.Message, SharpieFace.Sparkle);
+				await button.Message.ModifyAsync(m => m.Components = new ComponentBuilder().Build());
+				break;
+			case PersonButton:
+				await button.RespondAsync("A Helper has been called.", ephemeral: true);
+				await button.Message.ModifyAsync(m => m.Components = new ComponentBuilder().Build());
+				await HandOverAsync(thread, button.Message, $"{button.User.Username} asked for a person.", null, SharpieFace.Confused);
+				break;
+		}
+	}
+
+	private async Task OnReactionAsync(Cacheable<IUserMessage, ulong> cached, Cacheable<IMessageChannel, ulong> channel, SocketReaction reaction)
+	{
+		if (reaction.Emote.Name != ThumbsDown || reaction.UserId == client.CurrentUser.Id
+			|| await channel.GetOrDownloadAsync() is not SocketThreadChannel thread || !InHelpForum(thread))
+		{
+			return;
+		}
+
+		var message = await cached.GetOrDownloadAsync();
+		if (message?.Author.Id != client.CurrentUser.Id || message.Components.Count == 0)
+		{
+			return;
+		}
+
+		log.SetVerdict(message.Id, "wrong");
+		await message.ModifyAsync(m => m.Components = new ComponentBuilder().Build());
+		await HandOverAsync(thread, message, "someone marked Sharpie's answer as wrong.", "Sorry about that! I've asked a Helper to check.", SharpieFace.Sad);
+	}
+
+	private ulong? AnsweredTagId() => TagId(options.AnsweredTag);
+
+	private ulong? NeedsPersonTagId() => TagId(options.NeedsPersonTag);
+
+	private ulong? TagId(string name) =>
+		HelpForum?.Tags.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Id is { } id and not 0 ? id : null;
+
+	private async Task AddTagAsync(SocketThreadChannel thread, ulong? tag)
+	{
+		if (tag is not { } id || thread.AppliedTags.Contains(id) || thread.AppliedTags.Count >= 5)
+		{
+			return;
+		}
+
+		try
+		{
+			await thread.ModifyAsync(p => p.AppliedTags = thread.AppliedTags.Append(id).ToList());
+		}
+		catch (Discord.Net.HttpException e)
+		{
+			logger.LogWarning(e, "Could not tag post {Thread}; Sharpie needs Manage Threads in the help forum", thread.Id);
+		}
+	}
+
+	private static IEmote Face(SocketGuild guild, SharpieFace face) =>
+		face.EmojiNames().Select(name => guild.Emotes.FirstOrDefault(e => e.Name == name)).FirstOrDefault(e => e is not null) is { } custom
+			? custom
+			: new Emoji(face.Fallback());
+
+	/// <summary>The server's sticker for this mood, if stickers are on and the server has one.</summary>
+	private ISticker[]? Sticker(SocketGuild guild, SharpieFace face) =>
+		options.Stickers && guild.Stickers.FirstOrDefault(s => face.IsSticker(s.Name)) is { } sticker ? [sticker] : null;
+
+	private static Task ReactAsync(SocketGuild guild, IMessage message, SharpieFace face) =>
+		Try(() => message.AddReactionAsync(Face(guild, face)));
+
+	private Task UnreactAsync(SocketGuild guild, IMessage message, SharpieFace face) =>
+		Try(() => message.RemoveReactionAsync(Face(guild, face), client.CurrentUser.Id));
+
+	private async Task ClearWorkingAsync(SocketGuild guild, IMessage message)
+	{
+		foreach (var face in SharpieFaces.Working)
+		{
+			await UnreactAsync(guild, message, face);
+		}
+	}
+
+	/// <summary>A reaction is decoration: a missing permission or a deleted message must not stop an answer.</summary>
+	private static async Task Try(Func<Task> action)
+	{
+		try
+		{
+			await action();
+		}
+		catch (Discord.Net.HttpException)
+		{
+		}
+	}
+
+	private static string Quote(string text) => string.Join('\n', text.Trim().Split('\n').Select(line => "> " + line));
+}

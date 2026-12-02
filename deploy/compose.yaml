@@ -1,0 +1,33 @@
+# Sharpie beside a SharpMUSH game, in a Compose project of its own: it shares no network, volume or
+# secret with the game, and opens no port. Put the two secrets in ./secrets/ and fill in .env.
+# Compose mounts each secret file as it is on disk, so it must be readable by the container's user,
+# uid 1654 (the .NET images' app user), and by nobody else: chown 1654, chmod 400.
+name: sharpie
+
+services:
+  sharpie:
+    image: ghcr.io/sharpmush/sharpie:latest
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - sharpie-data:/data
+    secrets:
+      - discord_token
+      - anthropic_api_key
+    mem_limit: 512m
+    # Nothing in the container may gain privileges or write outside /data and /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  sharpie-data:
+
+secrets:
+  discord_token:
+    file: ./secrets/discord_token
+  anthropic_api_key:
+    file: ./secrets/anthropic_api_key
