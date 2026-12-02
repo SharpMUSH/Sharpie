@@ -405,14 +405,15 @@ public sealed class SharpieBot(
 			lines.Add(message.Id == trigger.Id ? $"[Answer this] {who}: {text}" : $"{who}: {text}");
 		}
 
+		const string cut = "\n[The attachment continues past this point; it was cut to fit.]";
 		var answerThis = lines[^1];
 		if (answerThis.Length > TranscriptCharacters)
 		{
-			answerThis = answerThis[..TranscriptCharacters] + "\n[The attachment continues past this point; it was cut to fit.]";
+			answerThis = answerThis[..(TranscriptCharacters - cut.Length)] + cut;
 		}
 
 		var transcript = new StringBuilder(answerThis);
-		for (var i = lines.Count - 2; i >= 0 && transcript.Length + lines[i].Length < TranscriptCharacters; i--)
+		for (var i = lines.Count - 2; i >= 0 && transcript.Length + lines[i].Length + 2 <= TranscriptCharacters; i--)
 		{
 			transcript.Insert(0, lines[i] + "\n\n");
 		}
