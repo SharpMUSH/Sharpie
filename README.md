@@ -1,15 +1,38 @@
-# Sharpie
+<p align="center">
+  <img src="assets/sharpie-smug.png" width="220" alt="Sharpie, looking smug">
+</p>
+
+<h1 align="center">Sharpie</h1>
+
+<p align="center">
+  <em>"I read every page of the docs so you don't have to. You're welcome."</em>
+</p>
+
+<p align="center">
+  The SharpMUSH help bot for Discord.
+</p>
+
+---
 
 Sharpie answers SharpMUSH questions in Discord. They read only the public documentation: the sharpmush.com docs (including the in-game help), SharpMUSH.Guide and the SharpMUSH.Packages READMEs. Every answer ends with the pages they used and the in-game `help` topic. When the docs do not cover a question, Sharpie tags the post and pings the Helper role instead of guessing.
 
 ## How it works
 
 - Each question is a post in the `#sharpie-help` forum. `/ask`, or a mention of Sharpie in another channel, opens a post for you.
-- Sharpie reacts while they work: thinking, then sweating if the question takes a while. They look smug once they have answered, and sparkle when the asker presses Solved.
 - Every answer has two buttons. **Solved** (the asker or a Helper) tags the post Answered. **Get a person** tags it Needs a person and pings the Helper role. A 👎 on an answer does the same.
 - Once a Helper replies in a post, Sharpie stays out of it unless mentioned.
 - Limits: 5 questions an hour and 20 a day per member, raised automatically when answers cost less than planned (see below), and $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
 - Questions and answers are kept 30 days for review, then deleted. Spend totals are kept a year.
+
+## Moods
+
+Sharpie shows what they are doing with reactions on the question, and puts a sticker on the messages they post.
+
+| <img src="assets/moods/thinking.png" width="64" alt=""> | <img src="assets/moods/sweat.png" width="64" alt=""> | <img src="assets/moods/smug.png" width="64" alt=""> | <img src="assets/moods/sparkle.png" width="64" alt=""> |
+|:---:|:---:|:---:|:---:|
+| Reading the docs | Still reading | Answered | Marked Solved |
+| <img src="assets/moods/confused.png" width="64" alt=""> | <img src="assets/moods/sad.png" width="64" alt=""> | <img src="assets/moods/sleepy.png" width="64" alt=""> | <img src="assets/moods/annoyed.png" width="64" alt=""> |
+| Handed to a Helper | An answer got a 👎 | Resting | Too many questions |
 
 ## Personality
 
