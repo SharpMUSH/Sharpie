@@ -1,4 +1,21 @@
+<div align="center">
+
+<img src="assets/sharpie-smug.png" alt="Sharpie, looking smug" width="220">
+
 # Sharpie
+
+*"I've read every page of the docs. Yes, every page. You're welcome."*
+
+**The SharpMUSH helper for Discord.** Ask a softcode question, get an answer with sources.
+
+[![CI](https://github.com/SharpMUSH/Sharpie/actions/workflows/ci.yml/badge.svg)](https://github.com/SharpMUSH/Sharpie/actions/workflows/ci.yml)
+[![SharpMUSH](https://img.shields.io/badge/SharpMUSH-docs-0fd3b0)](https://sharpmush.com/)
+
+[How it works](#how-it-works) · [Setting it up](#setting-it-up) · [Settings](#settings) · [Building](#building)
+
+</div>
+
+---
 
 Sharpie answers SharpMUSH questions in Discord. They read only the public documentation: the sharpmush.com docs (including the in-game help), SharpMUSH.Guide and the SharpMUSH.Packages READMEs. Every answer ends with the pages they used and the in-game `help` topic. When the docs do not cover a question, Sharpie tags the post and pings the Helper role instead of guessing.
 
@@ -89,3 +106,5 @@ dotnet run --project tests/Sharpie.Tests
 ## Licence
 
 Apache 2.0.
+
+The Sharpie artwork comes from [`assets/branding/sharpie`](https://github.com/SharpMUSH/SharpMUSH/tree/main/assets/branding/sharpie) in the SharpMUSH repository.
