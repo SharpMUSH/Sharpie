@@ -143,10 +143,17 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 				if (found.Count > 0)
 				{
 					messages.Add(new BetaAssistantMessageParam { Content = assistant });
-					var (rewritten, rewriteCost) = await RewriteAsync(messages, found, cancellation);
-					spent(rewriteCost);
-					cost += rewriteCost;
-					reply = rewritten ?? reply;
+					try
+					{
+						var (rewritten, rewriteCost) = await RewriteAsync(messages, found, cancellation);
+						spent(rewriteCost);
+						cost += rewriteCost;
+						reply = rewritten ?? reply;
+					}
+					catch (Exception e) when (e is not OperationCanceledException)
+					{
+						// The rewrite is optional: a failed request keeps the finished reply.
+					}
 				}
 
 				return new Answer(reply, handOver, cost, pages);

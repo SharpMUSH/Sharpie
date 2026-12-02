@@ -18,6 +18,7 @@ public static partial class WritingCheck
 			"intricacies", "landscape", "leverage", "meticulous", "meticulously", "moreover", "multifaceted",
 			"nuanced", "pivotal", "quietly", "realm", "robust", "seamless", "seamlessly", "showcase", "showcases",
 			"streamline", "tapestry", "testament", "underscore", "underscores", "utilize", "vibrant", "cutting-edge",
+			"vital", "journey", "unlock", "whether you're", "experts say",
 			"serves as", "stands as", "it's worth noting", "it is worth noting", "it's important to", "it is important to",
 			"in summary", "in conclusion", "to summarize", "i hope this helps", "let me know", "feel free",
 			"happy coding", "great question", "good question", "i'd be happy to", "sure thing", "not just", "not only",
@@ -46,13 +47,15 @@ public static partial class WritingCheck
 
 	private static IEnumerable<(string, Regex)> Words(params string[] phrases) =>
 		phrases.Select(p => ($"\"{p}\"", new Regex(
-			@"(?<![\w'])" + Regex.Escape(p).Replace("'", "['’]") + @"(?![\w'])",
+			@"(?<![\w'@&/])" + Regex.Escape(p).Replace("'", "['’]") + @"(?![\w'])",
 			RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)));
 
-	[GeneratedRegex(@"```.*?```", RegexOptions.Singleline)]
+	/// <summary>A fenced block, closed by a fence of the same character at least as long, or running to the end.</summary>
+	[GeneratedRegex(@"(?ms)^[ \t]*(?<f>(?<c>[`~])\k<c>{2,}).*?(?:^[ \t]*\k<f>\k<c>*[ \t]*$|\z)")]
 	private static partial Regex CodeBlock();
 
-	[GeneratedRegex(@"`[^`\n]*`")]
+	/// <summary>An inline code span, opened and closed by the same run of backticks.</summary>
+	[GeneratedRegex(@"(?<!`)(?<t>`+)(?!`)[^\n]*?(?<!`)\k<t>(?!`)")]
 	private static partial Regex InlineCode();
 
 	[GeneratedRegex(@"(?m)^\s*(the rule|one trap|the catch|the trick|the fix|the gotcha|bottom line|tl;?dr|key takeaway)\s*:", RegexOptions.IgnoreCase)]

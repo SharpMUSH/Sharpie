@@ -29,13 +29,25 @@ public class WritingCheckTests
 	[Arguments("This is crucial.", "\"crucial\"")]
 	[Arguments("A dbref — the number.", "an em dash")]
 	[Arguments("Certainly! Here it is.", "\"Certainly!\" or \"Absolutely!\"")]
+	[Arguments("This is vital.", "\"vital\"")]
+	[Arguments("Your softcode journey starts here.", "\"journey\"")]
+	[Arguments("This will unlock more power.", "\"unlock\"")]
 	public async Task NamesWhatItFound(string reply, string name) =>
 		await Assert.That(WritingCheck.Find(reply)).Contains(name);
+
+	[Test]
+	[Arguments("~~~~\nrobust\n~~~~\nThis is crucial.")]
+	[Arguments("Use ``robust`` here. This is crucial.")]
+	[Arguments("````\nrobust\n```\nstill robust\n````\nThis is crucial.")]
+	public async Task SkipsEveryKindOfCode(string reply) =>
+		await Assert.That(WritingCheck.Find(reply)).IsEquivalentTo(["\"crucial\""]);
 
 	[Test]
 	[Arguments("%# is the enactor's dbref, like #10.")]
 	[Arguments("Use iter() over the list and @assert each input.")]
 	[Arguments("The keyword list is short.")]
+	[Arguments("Type @unlock door to clear the lock.")]
+	[Arguments("```\nrobust\n")]
 	public async Task PlainAnswersPass(string reply) =>
 		await Assert.That(WritingCheck.Find(reply)).IsEmpty();
 
