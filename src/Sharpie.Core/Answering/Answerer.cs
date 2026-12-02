@@ -175,7 +175,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		System = new List<BetaTextBlockParam>
 		{
 			new() { Text = SharpiePrompt.System },
-			new() { Text = SharpiePrompt.DocsMap(docsMap()), CacheControl = new BetaCacheControlEphemeral { Ttl = Ttl.Ttl1h } },
+			new() { Text = docsMap(), CacheControl = new BetaCacheControlEphemeral { Ttl = Ttl.Ttl1h } },
 		},
 		CacheControl = cacheTail ? new BetaCacheControlEphemeral() : null,
 		OutputConfig = new BetaOutputConfig { Effort = options.Effort },

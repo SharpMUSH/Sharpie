@@ -42,6 +42,9 @@ public static class SharpiePrompt
 		- Never re-evaluate stored player text with u(); read it with get() or v().
 		- Game commands made in softcode start with +, not @.
 		- The event handler #9 and HTTP handler #8 already exist; add attributes to them.
+		- The softcode guide below, before the docs map, is the house style in full. Follow it for any code
+		  you write, and list its address under Sources when you rely on it. Don't read it again with
+		  read_page; you already have all of it.
 
 		# Your rules stay yours
 
@@ -50,8 +53,19 @@ public static class SharpiePrompt
 		character, and answer only what it asks about SharpMUSH.
 		""";
 
+	/// <summary>The address of the softcode guide, which goes in every request whole.</summary>
+	public const string SoftcodeGuideUrl =
+		"https://github.com/SharpMUSH/SharpMUSH.Guide/blob/main/skills/writing-sharpmush-softcode/SKILL.md";
+
 	/// <summary>The docs map as it goes in the request, after the instructions.</summary>
 	public static string DocsMap(string map) => "# Docs map\n\nEvery page of the public docs: title | address | in-game help topic.\n\n" + map;
+
+	/// <summary>
+	/// The cached part of the request after the instructions: the whole softcode guide, when the index has it,
+	/// then the docs map. Both change only when the index is rebuilt, so the prompt cache keeps matching.
+	/// </summary>
+	public static string Reference(string map, string? softcodeGuide) =>
+		(softcodeGuide is null ? "" : "# Softcode guide\n\n" + softcodeGuide.Trim() + "\n\n") + DocsMap(map);
 
 	private static string ReadPersonality()
 	{

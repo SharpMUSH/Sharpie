@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Options;
+using Sharpie.Core.Answering;
 using Sharpie.Core.Corpus;
 using Sharpie.Core.Search;
 
@@ -20,8 +21,11 @@ public sealed class IndexService(IOptions<SharpieOptions> options, TimeProvider 
 
 	private string? map;
 
-	/// <summary>The docs map for the request prefix, read once per index build so it stays byte-for-byte the same.</summary>
-	public string Map() => map ??= Index.Map();
+	/// <summary>
+	/// The softcode guide and the docs map for the request prefix, read once per index build so they stay
+	/// byte-for-byte the same.
+	/// </summary>
+	public string Map() => map ??= SharpiePrompt.Reference(Index.Map(), Index.ReadPage(SharpiePrompt.SoftcodeGuideUrl, int.MaxValue));
 
 	protected override async Task ExecuteAsync(CancellationToken stopping)
 	{
