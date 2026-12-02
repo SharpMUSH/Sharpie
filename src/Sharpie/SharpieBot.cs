@@ -148,9 +148,15 @@ public sealed class SharpieBot(
 				return;
 			}
 
-			if (question.Length > MaxOpenedQuestionCharacters || !FitsInPost(message.Author, message.Channel, question))
+			if (question.Length > MaxOpenedQuestionCharacters)
 			{
 				await userMessage.ReplyAsync(TooLong(MaxOpenedQuestionCharacters), allowedMentions: AllowedMentions.None);
+				return;
+			}
+
+			if (!FitsInPost(message.Author, message.Channel, question))
+			{
+				await userMessage.ReplyAsync(TooManyLines, allowedMentions: AllowedMentions.None);
 				return;
 			}
 
@@ -220,7 +226,7 @@ public sealed class SharpieBot(
 		var question = command.Data.Options.FirstOrDefault(o => o.Name == "question")?.Value as string ?? "";
 		if (!FitsInPost(command.User, command.Channel, question))
 		{
-			await command.FollowupAsync(TooLong(MaxOpenedQuestionCharacters), ephemeral: true);
+			await command.FollowupAsync(TooManyLines, ephemeral: true);
 			return;
 		}
 
@@ -284,6 +290,9 @@ public sealed class SharpieBot(
 		logger.LogWarning("Post {Thread} never reached the gateway cache; it was not answered", id);
 		return null;
 	}
+
+	private const string TooManyLines =
+		"Quoted into a post, that's too long for one message! Use fewer line breaks, or open a post in the help forum and attach long code as a text file.";
 
 	private static string TooLong(int limit) =>
 		$"That's a lot to read at once! Could you trim it to {limit:N0} characters? Attach long code as a text file instead.";
