@@ -24,6 +24,22 @@ public class DocsIndexTests
 	}
 
 	[Test]
+	public async Task MapListsEveryPageOncePerSourceInAFixedOrder()
+	{
+		var index = BuildIndex();
+
+		var map = index.Map();
+
+		await Assert.That(map).IsEqualTo("""
+			## docs
+			- Staff Roles | https://sharpmush.com/guides/roles/
+			- Substitutions | https://sharpmush.com/reference/sharpmush-help/substitutions/ | help substitutions
+
+			""".Replace("\r", ""));
+		await Assert.That(index.Map()).IsEqualTo(map);
+	}
+
+	[Test]
 	public async Task FindsSectionsByWords()
 	{
 		var index = BuildIndex();

@@ -92,6 +92,20 @@ public sealed class SharpieLog
 		return total;
 	}
 
+	/// <summary>
+	/// Everything spent since a date (answers, hand-overs, keeping the cache warm) divided by the questions
+	/// answered or handed over in that time; null with fewer than <paramref name="minimum"/> of them.
+	/// </summary>
+	public decimal? CostPerQuestionSince(DateTimeOffset since, int minimum)
+	{
+		using var connection = Open();
+		using var command = connection.CreateCommand();
+		command.CommandText = "SELECT count(*) FROM answers WHERE at >= $since";
+		Bind(command, ("$since", Stamp(since)));
+		var questions = Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+		return questions < Math.Max(1, minimum) ? null : SpentSince(since) / questions;
+	}
+
 	/// <summary>Whether a new question would go over either limit. Months and days are UTC.</summary>
 	public bool OverLimit(SpendLimits limits)
 	{

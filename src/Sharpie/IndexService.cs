@@ -18,6 +18,11 @@ public sealed class IndexService(IOptions<SharpieOptions> options, ILogger<Index
 	/// <summary>Completes once an index exists, whether built now or kept from an earlier run.</summary>
 	public Task Ready => ready.Task;
 
+	private string? map;
+
+	/// <summary>The docs map for the request prefix, read once per index build so it stays byte-for-byte the same.</summary>
+	public string Map() => map ??= Index.Map();
+
 	protected override async Task ExecuteAsync(CancellationToken stopping)
 	{
 		Directory.CreateDirectory(options.Value.DataPath);
@@ -64,6 +69,7 @@ public sealed class IndexService(IOptions<SharpieOptions> options, ILogger<Index
 		}
 
 		DocsIndex.Build(Index.Path, pages);
+		map = null;
 		logger.LogInformation("Indexed {Pages} pages of the public docs", pages.Count);
 	}
 

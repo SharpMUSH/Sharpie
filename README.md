@@ -8,8 +8,18 @@ Sharpie answers SharpMUSH questions in Discord. They read only the public docume
 - Sharpie reacts while they work: thinking, then sweating if the question takes a while. They look smug once they have answered, and sparkle when the asker presses Solved.
 - Every answer has two buttons. **Solved** (the asker or a Helper) tags the post Answered. **Get a person** tags it Needs a person and pings the Helper role. A 👎 on an answer does the same.
 - Once a Helper replies in a post, Sharpie stays out of it unless mentioned.
-- Limits: 5 questions an hour and 20 a day per member, $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
+- Limits: 5 questions an hour and 20 a day per member, raised automatically when answers cost less than planned (see below), and $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
 - Questions and answers are kept 30 days for review, then deleted. Spend totals are kept a year.
+
+## Personality
+
+Sharpie's character and voice are in [`Personality.md`](src/Sharpie.Core/Answering/Personality.md): a smug little anthro cat coder, they/them, played big like an anime rival, with a list of phrases they never use. The rules for answering follow it in [`SharpiePrompt.cs`](src/Sharpie.Core/Answering/SharpiePrompt.cs). Both are sent with every question, word for word as they are here.
+
+## Cost and caching
+
+Every request starts with the same prefix: Sharpie's instructions and a map of every docs page (title, address, help topic), about 22,000 tokens. It carries a one-hour cache marker, so a question within the hour reads it at $0.20 per million tokens instead of $4. When nobody has asked for 55 minutes, Sharpie sends a request that only reads the cache, which keeps it warm for under half a cent; writing it again would cost about 18 cents. Within one question, the pages Sharpie reads are cached for five minutes between its steps.
+
+Whatever that saves goes back to members. Each question asked, Sharpie divides the last 7 days' spend (keeping the cache warm included) by the questions answered or handed over, once there are at least 10. When that is under the 15 cents the limits were planned for, the per-member limits grow by the same ratio, up to three times: at 10 cents a question, members get 7 an hour and 30 a day. The spend limits still apply.
 
 ## Setting it up
 
@@ -60,6 +70,8 @@ Every setting lives under `Sharpie__` in `.env`:
 | `QuestionsPerHour`, `QuestionsPerDay` | 5, 20 | Per member |
 | `Concurrency` | 3 | Questions answered at once |
 | `Stickers` | true | Add the mood's sticker to hand-over and limit messages |
+| `KeepCacheWarm` | true | Renew the one-hour cache while the forum is quiet |
+| `ReferenceCostUsd`, `MaxQuestionBoost` | 0.15, 3 | Cost per question the limits assume, and how far savings may raise them |
 | `LogRetentionDays` | 30 | |
 | `IndexRefreshHours` | 6 | |
 

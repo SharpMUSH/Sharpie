@@ -3,9 +3,22 @@ namespace Sharpie.Core.Limits;
 /// <summary>How many questions one member may ask in an hour and in a day.</summary>
 public sealed record MemberLimits(int PerHour = 5, int PerDay = 20);
 
-/// <summary>Counts each member's questions over the last hour and day.</summary>
-public sealed class MemberLimiter(MemberLimits limits, TimeProvider time)
+/// <summary>
+/// Counts each member's questions over the last hour and day. The limits are multiplied by
+/// <paramref name="boost"/> (at least 1), which is how cheaper answers turn into more questions.
+/// </summary>
+public sealed class MemberLimiter(MemberLimits limits, TimeProvider time, Func<double>? boost = null)
 {
+	/// <summary>The limits in force now, after the boost.</summary>
+	public MemberLimits Current
+	{
+		get
+		{
+			var factor = Math.Max(1, boost?.Invoke() ?? 1);
+			return new MemberLimits((int)Math.Floor(limits.PerHour * factor), (int)Math.Floor(limits.PerDay * factor));
+		}
+	}
+
 	private readonly Dictionary<ulong, Queue<DateTimeOffset>> asked = [];
 	private readonly Lock gate = new();
 
@@ -13,6 +26,7 @@ public sealed class MemberLimiter(MemberLimits limits, TimeProvider time)
 	public DateTimeOffset? TryAsk(ulong member)
 	{
 		var now = time.GetUtcNow();
+		var limits = Current;
 		lock (gate)
 		{
 			if (!asked.TryGetValue(member, out var times))

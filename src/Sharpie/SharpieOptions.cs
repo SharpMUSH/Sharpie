@@ -32,6 +32,15 @@ public sealed class SharpieOptions
 	/// <summary>Whether Sharpie adds its server sticker for the mood to a hand-over or limit message.</summary>
 	public bool Stickers { get; set; } = true;
 
+	/// <summary>Renew the one-hour prompt cache while the forum is quiet, so the next question reads it cheaply.</summary>
+	public bool KeepCacheWarm { get; set; } = true;
+
+	/// <summary>What an answer was expected to cost when the per-member limits were set.</summary>
+	public decimal ReferenceCostUsd { get; set; } = 0.15m;
+
+	/// <summary>How far cheaper answers may raise the per-member limits.</summary>
+	public double MaxQuestionBoost { get; set; } = 3;
+
 	public int LogRetentionDays { get; set; } = 30;
 	public double IndexRefreshHours { get; set; } = 6;
 	public int MaxQuestionCharacters { get; set; } = 4000;

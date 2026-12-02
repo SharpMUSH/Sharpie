@@ -69,6 +69,37 @@ public sealed partial class DocsIndex(string path)
 		return Convert.ToInt32(command.ExecuteScalar());
 	}
 
+	/// <summary>
+	/// Every page as one line (title, address, in-game help topic), grouped by source and sorted, so the same
+	/// docs always give the same text. It goes at the front of every request, where the prompt cache keeps it.
+	/// </summary>
+	public string Map()
+	{
+		using var connection = Open(Path, SqliteOpenMode.ReadOnly);
+		using var command = Command(connection, "SELECT source, title, url, help FROM pages ORDER BY source, url");
+		using var reader = command.ExecuteReader();
+		var map = new StringBuilder();
+		string? source = null;
+		while (reader.Read())
+		{
+			if (reader.GetString(0) != source)
+			{
+				source = reader.GetString(0);
+				map.Append(map.Length == 0 ? "" : "\n").Append("## ").Append(source).Append('\n');
+			}
+
+			map.Append("- ").Append(reader.GetString(1)).Append(" | ").Append(reader.GetString(2));
+			if (!reader.IsDBNull(3))
+			{
+				map.Append(" | help ").Append(reader.GetString(3));
+			}
+
+			map.Append('\n');
+		}
+
+		return map.ToString();
+	}
+
 	/// <summary>The best-matching sections for a query, at most two per page.</summary>
 	public IReadOnlyList<SearchHit> Search(string query, int limit = 8)
 	{

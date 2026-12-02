@@ -18,7 +18,8 @@ builder.Services.AddSingleton(services =>
 		services.GetRequiredService<AnthropicClient>(),
 		services.GetRequiredService<DocsTools>(),
 		new AnswererOptions { Model = options.Model, Effort = options.Effort },
-		services.GetRequiredService<TimeProvider>());
+		services.GetRequiredService<TimeProvider>(),
+		services.GetRequiredService<IndexService>().Map);
 });
 builder.Services.AddSingleton(services =>
 {
@@ -29,8 +30,12 @@ builder.Services.AddSingleton(services =>
 builder.Services.AddSingleton(services =>
 {
 	var options = services.GetRequiredService<IOptions<SharpieOptions>>().Value;
-	return new MemberLimiter(new MemberLimits(options.QuestionsPerHour, options.QuestionsPerDay), services.GetRequiredService<TimeProvider>());
+	var time = services.GetRequiredService<TimeProvider>();
+	var log = services.GetRequiredService<SharpieLog>();
+	var boost = new QuestionBoost(options.ReferenceCostUsd, options.MaxQuestionBoost);
+	return new MemberLimiter(new MemberLimits(options.QuestionsPerHour, options.QuestionsPerDay), time, () => boost.From(log, time));
 });
 builder.Services.AddHostedService<SharpieBot>();
+builder.Services.AddHostedService<CacheKeeper>();
 
 await builder.Build().RunAsync();

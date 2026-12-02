@@ -22,8 +22,19 @@ public sealed record AnswererOptions
 /// Answers one question: a loop of Claude calls in which Claude may search and read the public docs, or
 /// ask for a person, until it writes its reply.
 /// </summary>
-public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOptions options, TimeProvider time)
+/// <remarks>
+/// Every request starts with the same prefix: the tools, Sharpie's instructions and the docs map. The map
+/// carries a one-hour cache marker, so questions within an hour of each other read that prefix at the
+/// cache price instead of paying for it again; <see cref="KeepWarmAsync"/> renews it when the forum is quiet.
+/// The growing tail of one question's tool calls is cached for five minutes by the top-level marker.
+/// </remarks>
+public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOptions options, TimeProvider time, Func<string> docsMap)
 {
+	private long lastRequestTicks;
+
+	/// <summary>When the last request to Claude started, which is when its cache entry's hour began.</summary>
+	public DateTimeOffset LastRequestAt => new(Interlocked.Read(ref lastRequestTicks), TimeSpan.Zero);
+
 	private static readonly List<BetaToolUnion> ToolDefinitions =
 	[
 		Tool(DocsTools.Search,
@@ -61,21 +72,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 				await progress(AnswerStage.ThinkingHard);
 			}
 
-			var response = await client.Beta.Messages.Create(new MessageCreateParams
-			{
-				Model = options.Model,
-				MaxTokens = options.MaxTokens,
-				Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
-				Fallbacks = new Default(),
-				System = new List<BetaTextBlockParam>
-				{
-					new() { Text = SharpiePrompt.System, CacheControl = new BetaCacheControlEphemeral() },
-				},
-				CacheControl = new BetaCacheControlEphemeral(),
-				OutputConfig = new BetaOutputConfig { Effort = options.Effort },
-				Tools = ToolDefinitions,
-				Messages = messages,
-			}, cancellation);
+			var response = await SendAsync(Request(messages, options.MaxTokens, cacheTail: true), cancellation);
 
 			var callCost = Cost(prices, response.Usage);
 			spent(callCost);
@@ -145,6 +142,43 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		return new Answer("", handOver ?? "Sharpie ran out of steps before answering.", cost, pages);
 	}
 
+	/// <summary>
+	/// Renews the one-hour cache entry for the shared prefix with a request that writes nothing
+	/// (<c>max_tokens</c> 0), so the next question after a quiet hour still reads it cheaply. Returns what it cost.
+	/// </summary>
+	public async Task<decimal> KeepWarmAsync(CancellationToken cancellation)
+	{
+		var response = await SendAsync(Request([new BetaUserMessageParam { Content = "warmup" }], maxTokens: 0, cacheTail: false), cancellation);
+		return Cost(ModelPrices.For(options.Model), response.Usage);
+	}
+
+	private Task<BetaMessage> SendAsync(MessageCreateParams request, CancellationToken cancellation)
+	{
+		Interlocked.Exchange(ref lastRequestTicks, time.GetUtcNow().UtcTicks);
+		return client.Beta.Messages.Create(request, cancellation);
+	}
+
+	/// <summary>
+	/// One request. Everything before <paramref name="messages"/> must be the same for every request, or the
+	/// cache entry is missed: the tools, the instructions, the docs map, the effort and the fallback settings.
+	/// </summary>
+	private MessageCreateParams Request(List<BetaMessageParam> messages, long maxTokens, bool cacheTail) => new()
+	{
+		Model = options.Model,
+		MaxTokens = maxTokens,
+		Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
+		Fallbacks = new Default(),
+		System = new List<BetaTextBlockParam>
+		{
+			new() { Text = SharpiePrompt.System },
+			new() { Text = SharpiePrompt.DocsMap(docsMap()), CacheControl = new BetaCacheControlEphemeral { Ttl = Ttl.Ttl1h } },
+		},
+		CacheControl = cacheTail ? new BetaCacheControlEphemeral() : null,
+		OutputConfig = new BetaOutputConfig { Effort = options.Effort },
+		Tools = ToolDefinitions,
+		Messages = messages,
+	};
+
 	private static int LastFallbackIndex(IReadOnlyList<BetaContentBlock> content)
 	{
 		for (var i = content.Count - 1; i >= 0; i--)
@@ -158,8 +192,12 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		return -1;
 	}
 
-	private static decimal Cost(ModelPrices prices, BetaUsage usage) =>
-		prices.Cost(usage.InputTokens, usage.OutputTokens, usage.CacheCreationInputTokens ?? 0, usage.CacheReadInputTokens ?? 0);
+	private static decimal Cost(ModelPrices prices, BetaUsage usage)
+	{
+		var written1h = usage.CacheCreation?.Ephemeral1hInputTokens ?? 0;
+		var written5m = (usage.CacheCreationInputTokens ?? 0) - written1h;
+		return prices.Cost(usage.InputTokens, usage.OutputTokens, written5m, written1h, usage.CacheReadInputTokens ?? 0);
+	}
 
 	private static BetaTool Tool(string name, string description, (string Name, string Description) parameter) => new()
 	{
