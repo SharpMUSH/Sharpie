@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Sharpie.Core.Memory;
+using Sharpie.Core.Replies;
 using Sharpie.Core.Search;
 
 namespace Sharpie.Core.Answering;
@@ -83,6 +84,7 @@ public sealed class DocsTools(DocsIndex index, SharpieMemory? memory = null)
 	/// </summary>
 	private static Outcome RunEdit(string text)
 	{
+		text = ReplyText.EscapeKaomoji(text);
 		if (text.Length == 0)
 		{
 			return new Outcome("Give the whole corrected answer as text.", IsError: true);

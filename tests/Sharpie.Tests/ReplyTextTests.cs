@@ -74,4 +74,14 @@ public class ReplyTextTests
 		await Assert.That(parts.Count).IsEqualTo(3);
 		await Assert.That(parts.Sum(p => p.Length)).IsEqualTo(5000);
 	}
+
+	[Test]
+	[Arguments("Fixed it. (・`ω´・)", "Fixed it. (・\\`ω´・)")]
+	[Arguments("(・`ω´・) Use `iter()` here.", "(・\\`ω´・) Use `iter()` here.")]
+	[Arguments("Already escaped (・\\`ω´・)", "Already escaped (・\\`ω´・)")]
+	[Arguments("Plain (￣ー￣) stays.", "Plain (￣ー￣) stays.")]
+	[Arguments("Call `u(me/FN`X)` here.", "Call `u(me/FN`X)` here.")]
+	[Arguments("```\nthink (・`ω´・)\n```", "```\nthink (・`ω´・)\n```")]
+	public async Task EscapesBackticksInKaomoji(string reply, string expected) =>
+		await Assert.That(ReplyText.EscapeKaomoji(reply)).IsEqualTo(expected);
 }
