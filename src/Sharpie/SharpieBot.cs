@@ -395,7 +395,6 @@ public sealed class SharpieBot(
 
 			await ReactAsync(guild, trigger, SharpieFace.Thinking);
 			using var typing = thread.EnterTypingState();
-			var heardAt = time.GetUtcNow();
 			var question = await TranscriptAsync(thread, trigger, memory.FactsAbout(asker.Id));
 			Answer answer;
 			try
@@ -421,7 +420,7 @@ public sealed class SharpieBot(
 			await ClearWorkingAsync(guild, trigger);
 			foreach (var fact in answer.Remembered)
 			{
-				memory.RememberFact(asker.Id, fact, heardAt);
+				memory.RememberFact(asker.Id, fact, trigger.Timestamp);
 			}
 
 			if (answer is { EditedAnswer: { } corrected, HandedOver: false })

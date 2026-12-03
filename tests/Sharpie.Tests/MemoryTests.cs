@@ -129,15 +129,15 @@ public class MemoryTests
 	}
 
 	[Test]
-	public async Task AnAnswerStartedBeforeForgetMeKeepsNothing()
+	public async Task AQuestionAskedBeforeForgetMeTeachesNothing()
 	{
 		var time = new FakeTime(Start);
 		var memory = Memory(time);
-		var heardAt = time.GetUtcNow();
+		var askedAt = time.GetUtcNow();
 		time.Advance(TimeSpan.FromSeconds(5));
 		memory.ForgetMember(1);
 		time.Advance(TimeSpan.FromSeconds(5));
-		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", heardAt);
+		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", askedAt);
 
 		await Assert.That(memory.FactsAbout(1)).IsEmpty();
 

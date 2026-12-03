@@ -101,18 +101,22 @@ public sealed class SharpieMemory
 	/// <summary>
 	/// Remembers something a member said about their own game, or confirms it again. A member keeps at most
 	/// <see cref="MaxFactsPerMember"/> facts; the oldest goes first. <paramref name="heardAt"/> is when the
-	/// answer that learned it began: a fact heard before the member last used /forget-me is not kept.
+	/// member asked the question that taught it: a fact asked before the member last used /forget-me is not kept.
+	/// The check and the write are one statement, so a /forget-me cannot land between them.
 	/// </summary>
 	public void RememberFact(ulong member, string fact, DateTimeOffset heardAt)
 	{
 		fact = fact.ReplaceLineEndings(" ").Trim();
-		if (fact.Length is 0 or > MaxFactCharacters || ForgotAt(member) is { } forgot && forgot >= heardAt)
+		if (fact.Length is 0 or > MaxFactCharacters)
 		{
 			return;
 		}
 
-		Execute("INSERT OR REPLACE INTO member_facts(member, fact, at) VALUES ($member, $fact, $at)",
-			("$member", (long)member), ("$fact", fact), ("$at", Stamp(time.GetUtcNow())));
+		Execute("""
+			INSERT OR REPLACE INTO member_facts(member, fact, at)
+			SELECT $member, $fact, $at
+			WHERE NOT EXISTS (SELECT 1 FROM forgotten WHERE member = $member AND at >= $heard)
+			""", ("$member", (long)member), ("$fact", fact), ("$at", Stamp(time.GetUtcNow())), ("$heard", Stamp(heardAt)));
 		Execute("""
 			DELETE FROM member_facts WHERE member = $member AND rowid NOT IN (
 				SELECT rowid FROM member_facts WHERE member = $member ORDER BY at DESC, rowid DESC LIMIT $keep)
@@ -150,15 +154,6 @@ public sealed class SharpieMemory
 		var before = Stamp(time.GetUtcNow() - TimeSpan.FromDays(MemberFactDays));
 		Execute("DELETE FROM member_facts WHERE at < $before", ("$before", before));
 		Execute("DELETE FROM forgotten WHERE at < $before", ("$before", before));
-	}
-
-	private DateTimeOffset? ForgotAt(ulong member)
-	{
-		using var connection = Open();
-		using var command = connection.CreateCommand();
-		command.CommandText = "SELECT at FROM forgotten WHERE member = $member";
-		Bind(command, ("$member", (long)member));
-		return command.ExecuteScalar() is string value ? DateTimeOffset.Parse(value, CultureInfo.InvariantCulture) : null;
 	}
 
 	/// <summary>When the list of notes was last posted for the Helpers, or null if never.</summary>
