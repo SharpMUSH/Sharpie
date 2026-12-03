@@ -146,6 +146,21 @@ public class MemoryTests
 	}
 
 	[Test]
+	public async Task ForgetMeOutlastsThePurge()
+	{
+		var time = new FakeTime(Start);
+		var memory = Memory(time);
+		var askedAt = time.GetUtcNow();
+		time.Advance(TimeSpan.FromMinutes(1));
+		memory.ForgetMember(1);
+		time.Advance(TimeSpan.FromDays(SharpieMemory.MemberFactDays + 1));
+		memory.Purge();
+		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", askedAt);
+
+		await Assert.That(memory.FactsAbout(1)).IsEmpty();
+	}
+
+	[Test]
 	public async Task FactsWithTheSameTimeKeepTheNewest()
 	{
 		var time = new FakeTime(Start);

@@ -399,8 +399,8 @@ public sealed class SharpieBot(
 			await ReactAsync(guild, trigger, SharpieFace.Thinking);
 			using var typing = thread.EnterTypingState();
 			var (question, oldest) = await TranscriptAsync(thread, trigger, memory.FactsAbout(asker.Id));
-			// A fact can come from any message the transcript holds, so it dates from the oldest of them.
-			var heardAt = oldest < askedAt ? oldest : askedAt;
+			// A fact can come from anything Sharpie read: the question, the post's title, or an older message.
+			var heardAt = new[] { askedAt, oldest, thread.CreatedAt }.Min();
 			Answer answer;
 			try
 			{

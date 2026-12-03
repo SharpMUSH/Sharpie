@@ -148,13 +148,12 @@ public sealed class SharpieMemory
 		return Execute("DELETE FROM member_facts WHERE member = $member", ("$member", (long)member));
 	}
 
-	/// <summary>Drops member facts older than <see cref="MemberFactDays"/> days, and old /forget-me times.</summary>
-	public void Purge()
-	{
-		var before = Stamp(time.GetUtcNow() - TimeSpan.FromDays(MemberFactDays));
-		Execute("DELETE FROM member_facts WHERE at < $before", ("$before", before));
-		Execute("DELETE FROM forgotten WHERE at < $before", ("$before", before));
-	}
+	/// <summary>
+	/// Drops member facts older than <see cref="MemberFactDays"/> days. A /forget-me time stays: an old post can
+	/// still be read, and nothing in it may be learned again.
+	/// </summary>
+	public void Purge() =>
+		Execute("DELETE FROM member_facts WHERE at < $before", ("$before", Stamp(time.GetUtcNow() - TimeSpan.FromDays(MemberFactDays))));
 
 	/// <summary>When the list of notes was last posted for the Helpers, or null if never.</summary>
 	public DateTimeOffset? NotesListedAt
