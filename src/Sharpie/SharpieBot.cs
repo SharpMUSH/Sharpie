@@ -5,6 +5,7 @@ using Discord.WebSocket;
 using Microsoft.Extensions.Options;
 using Sharpie.Core.Answering;
 using Sharpie.Core.Limits;
+using Sharpie.Core.Memory;
 using Sharpie.Core.Replies;
 
 namespace Sharpie;
@@ -15,12 +16,19 @@ public sealed class SharpieBot(
 	IndexService index,
 	Answerer answerer,
 	SharpieLog log,
+	SharpieMemory memory,
 	MemberLimiter limiter,
 	TimeProvider time,
 	ILogger<SharpieBot> logger) : BackgroundService
 {
 	private const string SolvedButton = "sharpie:solved";
 	private const string PersonButton = "sharpie:person";
+	private const string SaveNoteCommand = "Save as Sharpie note";
+	private const string NotesCommand = "sharpie-notes";
+	private const string ForgetCommand = "forget-me";
+	private const string NoteModal = "sharpie:note:";
+	private const int MaxNoteQuestionCharacters = 1000;
+	private const int MaxNoteAnswerCharacters = 4000;
 
 	/// <summary>
 	/// Sharpie's replies carry no link previews: every answer ends in a Sources line, and a preview for each
@@ -67,7 +75,14 @@ public sealed class SharpieBot(
 		};
 		client.Ready += RegisterCommandsAsync;
 		client.MessageReceived += message => Detach(() => OnMessageAsync(message));
-		client.SlashCommandExecuted += command => Detach(() => OnAskAsync(command));
+		client.SlashCommandExecuted += command => Detach(() => command.CommandName switch
+		{
+			NotesCommand => OnNotesCommandAsync(command),
+			ForgetCommand => OnForgetAsync(command),
+			_ => OnAskAsync(command),
+		});
+		client.MessageCommandExecuted += command => Detach(() => OnSaveNoteAsync(command));
+		client.ModalSubmitted += modal => Detach(() => OnNoteModalAsync(modal));
 		client.ButtonExecuted += button => Detach(() => OnButtonAsync(button));
 		client.ReactionAdded += (message, channel, reaction) => Detach(() => OnReactionAsync(message, channel, reaction));
 
@@ -79,6 +94,8 @@ public sealed class SharpieBot(
 		do
 		{
 			log.Purge(TimeSpan.FromDays(options.LogRetentionDays));
+			memory.Purge();
+			await PostWeeklyNotesAsync();
 		}
 		while (await purge.WaitForNextTickAsync(stoppingToken));
 	}
@@ -120,7 +137,17 @@ public sealed class SharpieBot(
 			.WithDescription("Ask Sharpie a SharpMUSH question. It opens a post in the help forum.")
 			.AddOption("question", ApplicationCommandOptionType.String, "Your question", isRequired: true, maxLength: MaxOpenedQuestionCharacters)
 			.Build());
-		logger.LogInformation("Registered /ask in {Guild}", guild.Name);
+		await guild.CreateApplicationCommandAsync(new MessageCommandBuilder().WithName(SaveNoteCommand).Build());
+		await guild.CreateApplicationCommandAsync(new SlashCommandBuilder()
+			.WithName(NotesCommand)
+			.WithDescription("Helpers: list the notes Sharpie answers from, or retire one the docs now cover.")
+			.AddOption("retire", ApplicationCommandOptionType.Integer, "The number of a note to stop using", isRequired: false, minValue: 1)
+			.Build());
+		await guild.CreateApplicationCommandAsync(new SlashCommandBuilder()
+			.WithName(ForgetCommand)
+			.WithDescription("Make Sharpie forget what you told them about your game.")
+			.Build());
+		logger.LogInformation("Registered /ask, /{Notes}, /{Forget} and \"{SaveNote}\" in {Guild}", NotesCommand, ForgetCommand, SaveNoteCommand, guild.Name);
 
 		var moods = Enum.GetValues<SharpieFace>().Where(face => guild.Stickers.Any(s => face.IsSticker(s.Name))).ToList();
 		logger.LogInformation("Stickers found: {Stickers}; moods with a sticker: {Moods}",
@@ -361,7 +388,7 @@ public sealed class SharpieBot(
 
 			await ReactAsync(guild, trigger, SharpieFace.Thinking);
 			using var typing = thread.EnterTypingState();
-			var question = await TranscriptAsync(thread, trigger);
+			var question = await TranscriptAsync(thread, trigger, memory.FactsAbout(asker.Id));
 			Answer answer;
 			try
 			{
@@ -384,6 +411,11 @@ public sealed class SharpieBot(
 			}
 
 			await ClearWorkingAsync(guild, trigger);
+			foreach (var fact in answer.Remembered)
+			{
+				memory.RememberFact(asker.Id, fact);
+			}
+
 			if (answer is { EditedAnswer: { } corrected, HandedOver: false })
 			{
 				var edited = await EditLastAnswerAsync(thread, trigger, corrected, answer.Text);
@@ -413,7 +445,7 @@ public sealed class SharpieBot(
 	/// The post as Sharpie reads it: its title, then its recent messages in order, with text attachments. The
 	/// message to answer is marked, and is always kept, even when older messages are dropped to fit.
 	/// </summary>
-	private async Task<string> TranscriptAsync(SocketThreadChannel thread, IUserMessage trigger)
+	private async Task<string> TranscriptAsync(SocketThreadChannel thread, IUserMessage trigger, IReadOnlyList<string> facts)
 	{
 		var messages = (await thread.GetMessagesAsync(trigger.Id, Direction.Before, TranscriptMessages - 1).FlattenAsync())
 			.OrderBy(m => m.Id)
@@ -447,10 +479,13 @@ public sealed class SharpieBot(
 			transcript.Insert(0, lines[i] + "\n\n");
 		}
 
+		var known = facts.Count == 0
+			? ""
+			: "<member_facts>\n" + string.Join('\n', facts.Select(f => "- " + f)) + "\n</member_facts>\n\n";
 		return $"""
 			A member asked in the SharpMUSH #sharpie-help forum. Reply to the message marked [Answer this].
 
-			<post title="{thread.Name.Replace("\"", "'")}">
+			{known}<post title="{thread.Name.Replace("\"", "'")}">
 			{transcript.ToString().Trim()}
 			</post>
 			""";
@@ -560,6 +595,126 @@ public sealed class SharpieBot(
 		await thread.SendMessageAsync(text.ToString(), allowedMentions: new AllowedMentions { RoleIds = [options.HelperRoleId] },
 			stickers: Sticker(thread.Guild, face), flags: NoLinkPreviews);
 	}
+
+	/// <summary>A Helper saves a message in a help post as a note, after checking it in a form.</summary>
+	private async Task OnSaveNoteAsync(SocketMessageCommand command)
+	{
+		if (command.CommandName != SaveNoteCommand)
+		{
+			return;
+		}
+
+		if (command.Channel is not SocketThreadChannel thread || !InHelpForum(thread))
+		{
+			await command.RespondAsync("Notes come from posts in the help forum.", ephemeral: true);
+			return;
+		}
+
+		if (!await IsHelperAsync(thread.Guild, command.User.Id))
+		{
+			await command.RespondAsync("Only Helpers can save notes for Sharpie.", ephemeral: true);
+			return;
+		}
+
+		var opening = await thread.GetMessageAsync(thread.Id);
+		var question = Cut($"{thread.Name}\n\n{opening?.Content}".Trim(), MaxNoteQuestionCharacters);
+		var answer = Cut(command.Data.Message.Content, MaxNoteAnswerCharacters);
+		var form = new ModalBuilder()
+			.WithTitle(SaveNoteCommand)
+			.WithCustomId(NoteModal + thread.Id)
+			.AddTextInput("Question", "question", TextInputStyle.Paragraph, maxLength: MaxNoteQuestionCharacters, required: true, value: question)
+			.AddTextInput("Answer, as Sharpie should use it", "answer", TextInputStyle.Paragraph, maxLength: MaxNoteAnswerCharacters, required: true, value: answer);
+		await command.RespondWithModalAsync(form.Build());
+	}
+
+	private async Task OnNoteModalAsync(SocketModal modal)
+	{
+		if (!modal.Data.CustomId.StartsWith(NoteModal, StringComparison.Ordinal))
+		{
+			return;
+		}
+
+		if (modal.Channel is not SocketThreadChannel thread || !InHelpForum(thread) || !await IsHelperAsync(thread.Guild, modal.User.Id))
+		{
+			await modal.RespondAsync("Only Helpers can save notes for Sharpie.", ephemeral: true);
+			return;
+		}
+
+		var values = modal.Data.Components.ToDictionary(c => c.CustomId, c => c.Value?.Trim() ?? "");
+		var question = values.GetValueOrDefault("question", "");
+		var answer = values.GetValueOrDefault("answer", "");
+		if (question.Length == 0 || answer.Length == 0)
+		{
+			await modal.RespondAsync("A note needs a question and an answer.", ephemeral: true);
+			return;
+		}
+
+		var id = memory.AddNote(thread.Id, question, answer, modal.User.Username);
+		logger.LogInformation("{Helper} saved Helper note {Note} from post {Thread}", modal.User.Username, id, thread.Id);
+		await modal.RespondAsync($"Saved as Helper note {id}. Sharpie will use it when a question matches. Retire it with `/{NotesCommand} retire:{id}` once the docs cover it.", ephemeral: true);
+	}
+
+	/// <summary>Helpers list the notes in use, or retire one.</summary>
+	private async Task OnNotesCommandAsync(SocketSlashCommand command)
+	{
+		if (command.GuildId is not { } guildId || client.GetGuild(guildId) is not { } guild || !await IsHelperAsync(guild, command.User.Id))
+		{
+			await command.RespondAsync("Only Helpers can manage Sharpie's notes.", ephemeral: true);
+			return;
+		}
+
+		if (command.Data.Options.FirstOrDefault(o => o.Name == "retire")?.Value is long retire)
+		{
+			await command.RespondAsync(memory.RetireNote(retire)
+				? $"Helper note {retire} is retired. Sharpie won't use it again."
+				: $"There is no Helper note {retire} in use.", ephemeral: true);
+			return;
+		}
+
+		var parts = ReplyText.Split(SharpieMemory.List(memory.ActiveNotes(), $"/{NotesCommand}"));
+		await command.RespondAsync(parts[0], ephemeral: true, allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
+		foreach (var part in parts.Skip(1))
+		{
+			await command.FollowupAsync(part, ephemeral: true, allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
+		}
+	}
+
+	private async Task OnForgetAsync(SocketSlashCommand command)
+	{
+		var count = memory.ForgetMember(command.User.Id);
+		await command.RespondAsync(count == 0
+			? "I don't have anything you told me about your game."
+			: $"Forgotten: the {count} thing{(count == 1 ? "" : "s")} you told me about your game.", ephemeral: true);
+	}
+
+	/// <summary>Once a week, lists the notes in use where the Helpers can fold them into the docs.</summary>
+	private async Task PostWeeklyNotesAsync()
+	{
+		if (options.NotesChannelId == 0 || memory.NotesListedAt is { } last && time.GetUtcNow() - last < TimeSpan.FromDays(7))
+		{
+			return;
+		}
+
+		if (await client.GetChannelAsync(options.NotesChannelId) is not IMessageChannel channel)
+		{
+			logger.LogWarning("Sharpie can't post the weekly notes list in channel {Channel}; check Sharpie__NotesChannelId", options.NotesChannelId);
+			return;
+		}
+
+		var notes = memory.ActiveNotes();
+		memory.NotesListedAt = time.GetUtcNow();
+		if (notes.Count == 0)
+		{
+			return;
+		}
+
+		foreach (var part in ReplyText.Split(SharpieMemory.List(notes, $"/{NotesCommand}")))
+		{
+			await channel.SendMessageAsync(part, allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
+		}
+	}
+
+	private static string Cut(string text, int limit) => text.Length <= limit ? text : text[..(limit - 1)] + "…";
 
 	private async Task OnButtonAsync(SocketMessageComponent button)
 	{

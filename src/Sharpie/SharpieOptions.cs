@@ -41,6 +41,9 @@ public sealed class SharpieOptions
 	/// <summary>How far cheaper answers may raise the per-member limits.</summary>
 	public double MaxQuestionBoost { get; set; } = 3;
 
+	/// <summary>Where the list of Helper notes is posted each week, for folding into the docs. 0 posts none.</summary>
+	public ulong NotesChannelId { get; set; }
+
 	public int LogRetentionDays { get; set; } = 30;
 	public double IndexRefreshHours { get; set; } = 6;
 	public int MaxQuestionCharacters { get; set; } = 4000;

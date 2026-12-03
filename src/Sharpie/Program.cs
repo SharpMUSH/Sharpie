@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Sharpie;
 using Sharpie.Core.Answering;
 using Sharpie.Core.Limits;
+using Sharpie.Core.Memory;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddOptions<SharpieOptions>()
@@ -16,7 +17,13 @@ builder.Services.AddOptions<SharpieOptions>()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IndexService>();
 builder.Services.AddHostedService(services => services.GetRequiredService<IndexService>());
-builder.Services.AddSingleton(services => new DocsTools(services.GetRequiredService<IndexService>().Index));
+builder.Services.AddSingleton(services =>
+{
+	var options = services.GetRequiredService<IOptions<SharpieOptions>>().Value;
+	Directory.CreateDirectory(options.DataPath);
+	return new SharpieMemory(Path.Combine(options.DataPath, "memory.db"), services.GetRequiredService<TimeProvider>());
+});
+builder.Services.AddSingleton(services => new DocsTools(services.GetRequiredService<IndexService>().Index, services.GetRequiredService<SharpieMemory>()));
 builder.Services.AddSingleton(_ => new AnthropicClient { ApiKey = Secrets.Required("ANTHROPIC_API_KEY") });
 builder.Services.AddSingleton(services =>
 {

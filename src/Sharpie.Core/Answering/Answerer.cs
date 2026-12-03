@@ -49,6 +49,9 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		Tool(DocsTools.EditAnswer,
 			"Replace your most recent answer in this post with a corrected one. Use it when the member asks you to correct or change something in that answer, or you find a mistake in it. Give the whole corrected answer, Sources line included.",
 			("text", "The whole corrected answer, formatted as a reply, under 1,500 characters.")),
+		Tool(DocsTools.RememberMember,
+			"Remember one short fact the member stated about their own game or setup, such as the server version they run or that they imported a PennMUSH database, so you have it when they ask again. Only what they said about themselves; never their opinions, other people, or anything private.",
+			("fact", "The fact in a few words, as you would say it back to them: \"Runs SharpMUSH 1.1.3\".")),
 	];
 
 	/// <param name="question">The post, with earlier messages of the same post, as the member wrote them.</param>
@@ -64,7 +67,9 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 		var cost = 0m;
 		string? handOver = null;
 		string? edited = null;
+		var remembered = new List<string>();
 		var pages = new List<string>();
+		Answer Done(Answer answer) => answer with { Remembered = remembered };
 		var thinkingHard = false;
 
 		for (var round = 1; round <= options.MaxRounds; round++)
@@ -83,12 +88,12 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 
 			if (response.StopReason == "refusal")
 			{
-				return new Answer("", handOver ?? "Claude declined to answer this question.", cost, pages);
+				return Done(new Answer("", handOver ?? "Claude declined to answer this question.", cost, pages));
 			}
 
 			if (response.StopReason == "max_tokens")
 			{
-				return new Answer("", handOver ?? "Sharpie's reply ran past its length limit.", cost, pages);
+				return Done(new Answer("", handOver ?? "Sharpie's reply ran past its length limit.", cost, pages));
 			}
 
 			var assistant = new List<BetaContentBlockParam>();
@@ -127,6 +132,11 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 					var outcome = tools.Run(use.Name, use.Input);
 					handOver ??= outcome.HandOverReason;
 					edited = outcome.EditedAnswer ?? edited;
+					if (outcome.Remembered is { } fact && !remembered.Contains(fact))
+					{
+						remembered.Add(fact);
+					}
+
 					if (outcome.PageRead is { } page && !pages.Contains(page))
 					{
 						pages.Add(page);
@@ -141,9 +151,9 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 				var reply = text.ToString().Trim();
 				if (reply.Length == 0)
 				{
-					return edited is not null && handOver is null
+					return Done(edited is not null && handOver is null
 						? new Answer("", null, cost, pages, edited)
-						: new Answer("", handOver ?? "Sharpie wrote no reply.", cost, pages);
+						: new Answer("", handOver ?? "Sharpie wrote no reply.", cost, pages));
 				}
 
 				var found = handOver is null ? WritingCheck.Find(reply) : [];
@@ -163,14 +173,14 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 					}
 				}
 
-				return new Answer(reply, handOver, cost, pages, edited);
+				return Done(new Answer(reply, handOver, cost, pages, edited));
 			}
 
 			messages.Add(new BetaAssistantMessageParam { Content = assistant });
 			messages.Add(new BetaUserMessageParam { Content = results });
 		}
 
-		return new Answer("", handOver ?? "Sharpie ran out of steps before answering.", cost, pages);
+		return Done(new Answer("", handOver ?? "Sharpie ran out of steps before answering.", cost, pages));
 	}
 
 	/// <summary>

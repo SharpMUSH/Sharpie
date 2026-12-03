@@ -18,4 +18,7 @@ public enum AnswerStage
 public sealed record Answer(string Text, string? HandOverReason, decimal CostUsd, IReadOnlyList<string> PagesRead, string? EditedAnswer = null)
 {
 	public bool HandedOver => HandOverReason is not null;
+
+	/// <summary>Facts the asker stated about their own game, for Sharpie to keep for their later questions.</summary>
+	public IReadOnlyList<string> Remembered { get; init; } = [];
 }

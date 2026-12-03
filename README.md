@@ -25,6 +25,13 @@ Sharpie answers SharpMUSH questions in Discord. They read only the public docume
 - Limits: 5 questions an hour and 20 a day per member, raised automatically when answers cost less than planned (see below), and $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
 - Questions and answers are kept 30 days for review, then deleted. Spend totals are kept a year.
 
+## What Sharpie remembers
+
+- **Helper notes.** A Helper right-clicks a message in a help post and picks Apps › Save as Sharpie note. A form opens with the post's question and the message, to trim before saving. Sharpie's search finds notes beside the docs, the docs win when the two disagree, and an answer that uses one lists "Helper note 12" under Sources. Only Helpers can save notes, so nothing a member writes becomes one.
+- **The list of notes** is what the docs are missing. `/sharpie-notes` shows it to a Helper, and with `Sharpie__NotesChannelId` set it is posted there once a week. Once the docs cover a note, `/sharpie-notes retire:12` takes it out of use.
+- **Member facts.** When a member says something lasting about their own game, such as the version they run, Sharpie keeps it in a few words and uses it only on that member's later questions. A fact is dropped 30 days after it was last said, and a member keeps at most 10. `/forget-me` deletes a member's facts at once.
+- Both live in `memory.db` in the data folder, apart from the docs index and the 30-day log.
+
 ## Moods
 
 Sharpie shows what they are doing with reactions on the question, and puts a sticker on the messages they post.
@@ -96,6 +103,7 @@ Every setting lives under `Sharpie__` in `.env`:
 | `Stickers` | true | Add the mood's sticker to answers, hand-overs and limit messages |
 | `KeepCacheWarm` | true | Renew the one-hour cache while the forum is quiet |
 | `ReferenceCostUsd`, `MaxQuestionBoost` | 0.15, 3 | Cost per question the limits assume, and how far savings may raise them |
+| `NotesChannelId` | 0 | Channel for the weekly list of Helper notes; 0 posts none |
 | `LogRetentionDays` | 30 | |
 | `IndexRefreshHours` | 6 | |
 
