@@ -180,7 +180,7 @@ public sealed class SharpieBot(
 			var thread = (SocketThreadChannel)message.Channel;
 			if (await ShouldAnswerAsync(thread, userMessage, mentioned))
 			{
-				await AnswerInPostAsync(thread, userMessage, message.Author);
+				await AnswerInPostAsync(thread, userMessage, message.Author, userMessage.Timestamp);
 			}
 
 			return;
@@ -206,7 +206,7 @@ public sealed class SharpieBot(
 				return;
 			}
 
-			var post = await OpenPostAsync(message.Author, message.Channel, question);
+			var post = await OpenPostAsync(message.Author, message.Channel, question, message.Timestamp);
 			if (post is not null)
 			{
 				await userMessage.ReplyAsync($"I opened a post for this in the help forum: {post.Mention}", allowedMentions: AllowedMentions.None);
@@ -276,7 +276,7 @@ public sealed class SharpieBot(
 			return;
 		}
 
-		var post = await OpenPostAsync(command.User, command.Channel, question);
+		var post = await OpenPostAsync(command.User, command.Channel, question, command.CreatedAt);
 		await command.FollowupAsync(post is null
 			? "I couldn't open a post in the help forum. Please open one there yourself."
 			: $"I opened a post for your question: {post.Mention}", ephemeral: true);
@@ -292,8 +292,11 @@ public sealed class SharpieBot(
 	private static bool FitsInPost(IUser asker, IChannel from, string question) =>
 		PostOpening(asker, from, question).Length <= MessageLimit;
 
-	/// <summary>Opens a help forum post for a question asked elsewhere, and answers it there.</summary>
-	private async Task<SocketThreadChannel?> OpenPostAsync(IUser asker, IChannel from, string question)
+	/// <summary>
+	/// Opens a help forum post for a question asked elsewhere, and answers it there. <paramref name="askedAt"/>
+	/// is when the member asked, which the post's own first message comes after.
+	/// </summary>
+	private async Task<SocketThreadChannel?> OpenPostAsync(IUser asker, IChannel from, string question, DateTimeOffset askedAt)
 	{
 		if (HelpForum is not { } forum || question.Trim().Length == 0)
 		{
@@ -314,7 +317,7 @@ public sealed class SharpieBot(
 		var thread = await CachedThreadAsync(post.Id);
 		if (thread is not null && await post.GetMessageAsync(post.Id) is IUserMessage starter)
 		{
-			await AnswerInPostAsync(thread, starter, asker);
+			await AnswerInPostAsync(thread, starter, asker, askedAt);
 		}
 
 		return thread;
@@ -344,13 +347,13 @@ public sealed class SharpieBot(
 		$"That's a lot to read at once! Could you trim it to {limit:N0} characters? Attach long code as a text file instead.";
 
 	/// <summary>Answers one message of a post. Messages of the same post are answered one at a time, in order.</summary>
-	private async Task AnswerInPostAsync(SocketThreadChannel thread, IUserMessage trigger, IUser asker)
+	private async Task AnswerInPostAsync(SocketThreadChannel thread, IUserMessage trigger, IUser asker, DateTimeOffset askedAt)
 	{
 		var post = posts.GetOrAdd(thread.Id, _ => new SemaphoreSlim(1));
 		await post.WaitAsync(stopping);
 		try
 		{
-			await AnswerOneAsync(thread, trigger, asker);
+			await AnswerOneAsync(thread, trigger, asker, askedAt);
 		}
 		finally
 		{
@@ -358,7 +361,7 @@ public sealed class SharpieBot(
 		}
 	}
 
-	private async Task AnswerOneAsync(SocketThreadChannel thread, IUserMessage trigger, IUser asker)
+	private async Task AnswerOneAsync(SocketThreadChannel thread, IUserMessage trigger, IUser asker, DateTimeOffset askedAt)
 	{
 		var guild = thread.Guild;
 		if (trigger.Content.Length > options.MaxQuestionCharacters)
@@ -420,7 +423,7 @@ public sealed class SharpieBot(
 			await ClearWorkingAsync(guild, trigger);
 			foreach (var fact in answer.Remembered)
 			{
-				memory.RememberFact(asker.Id, fact, trigger.Timestamp);
+				memory.RememberFact(asker.Id, fact, askedAt);
 			}
 
 			if (answer is { EditedAnswer: { } corrected, HandedOver: false })
