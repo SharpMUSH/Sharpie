@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Helpers can save a message as a Helper note (Apps › Save as Sharpie note). Sharpie searches notes beside the docs and cites them; `/sharpie-notes` lists or retires them, and the list can be posted weekly to fold into the docs.
+- Sharpie remembers short facts a member states about their own game, uses them only for that member, and drops them after 30 days; `/forget-me` clears them.
 - A kaomoji's backticks are escaped before posting, so ``(・`ω´・)`` no longer opens inline code, and none of Sharpie's example kaomoji has one.
 - Sharpie's answers, edits and hand-overs carry no link previews, so the Sources line no longer adds a card for every address.
 - Asked to correct their answer, Sharpie edits it in place, keeping its buttons, and posts a new reply that links to it and says what changed. An answer split over several messages gets the correction as a new answer instead.
