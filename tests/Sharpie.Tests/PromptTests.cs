@@ -59,6 +59,13 @@ public class PromptTests
 	}
 
 	[Test]
+	public async Task NoExampleKaomojiHasABacktick()
+	{
+		await Assert.That(SharpiePrompt.Personality).DoesNotContain("(・`ω´・)");
+		await Assert.That(SharpiePrompt.Personality).Contains("Pick one without a backtick");
+	}
+
+	[Test]
 	public async Task InstructionsAreTheSameEveryTime()
 	{
 		// The prompt cache matches byte for byte; anything that varies here (a date, a count) breaks it.

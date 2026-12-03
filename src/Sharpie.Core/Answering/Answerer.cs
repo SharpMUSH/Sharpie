@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Anthropic;
+using Sharpie.Core.Replies;
 using Anthropic.Models.Beta;
 using Anthropic.Models.Beta.Messages;
 
@@ -138,7 +139,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 
 			if (response.StopReason != "tool_use" || results.Count == 0)
 			{
-				var reply = text.ToString().Trim();
+				var reply = ReplyText.EscapeKaomoji(text.ToString().Trim());
 				if (reply.Length == 0)
 				{
 					return edited is not null && handOver is null
@@ -196,7 +197,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 			}
 		}
 
-		var reply = text.ToString().Trim();
+		var reply = ReplyText.EscapeKaomoji(text.ToString().Trim());
 		return (reply.Length == 0 || WritingCheck.Find(reply).Count >= found.Count ? null : reply, cost);
 	}
 

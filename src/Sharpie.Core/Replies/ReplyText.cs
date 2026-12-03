@@ -33,6 +33,31 @@ public static partial class ReplyText
 	}
 
 	/// <summary>
+	/// Escapes the backticks in kaomoji such as (・`ω´・), outside code blocks. Discord reads a bare backtick as
+	/// the start of inline code, which swallows the rest of the line up to the next one. A kaomoji is taken to
+	/// be a short parenthesised run on one line with a character outside ASCII in it, so softcode like
+	/// <c>u(me/FN`X)</c> is left alone.
+	/// </summary>
+	public static string EscapeKaomoji(string text)
+	{
+		var lines = text.Replace("\r\n", "\n").Split('\n');
+		var fenceOpen = false;
+		for (var i = 0; i < lines.Length; i++)
+		{
+			if (lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal))
+			{
+				fenceOpen = !fenceOpen;
+			}
+			else if (!fenceOpen)
+			{
+				lines[i] = Kaomoji().Replace(lines[i], match => UnescapedBacktick().Replace(match.Value, "\\`"));
+			}
+		}
+
+		return string.Join('\n', lines);
+	}
+
+	/// <summary>
 	/// Splits a reply into Discord messages at paragraph or line breaks. A code block cut in two is closed at
 	/// the end of one part and opened again at the start of the next.
 	/// </summary>
@@ -104,6 +129,12 @@ public static partial class ReplyText
 			yield return line.Substring(i, Math.Min(size, line.Length - i));
 		}
 	}
+
+	[GeneratedRegex(@"\((?=[^()\n]*[^\x00-\x7F])[^()\n]{1,24}\)")]
+	private static partial Regex Kaomoji();
+
+	[GeneratedRegex(@"(?<!\\)`")]
+	private static partial Regex UnescapedBacktick();
 
 	[GeneratedRegex(@"https?://[^\s<>()\[\]`""']+", RegexOptions.IgnoreCase)]
 	private static partial Regex Url();
