@@ -75,8 +75,8 @@ public class MemoryTests
 	{
 		var time = new FakeTime(Start);
 		var memory = Memory(time);
-		memory.RememberFact(1, "Runs SharpMUSH 1.1.3");
-		memory.RememberFact(2, "Imported a PennMUSH database");
+		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", time.GetUtcNow());
+		memory.RememberFact(2, "Imported a PennMUSH database", time.GetUtcNow());
 
 		await Assert.That(memory.FactsAbout(1)).IsEquivalentTo(["Runs SharpMUSH 1.1.3"]);
 		await Assert.That(memory.FactsAbout(2)).IsEquivalentTo(["Imported a PennMUSH database"]);
@@ -90,9 +90,9 @@ public class MemoryTests
 	{
 		var time = new FakeTime(Start);
 		var memory = Memory(time);
-		memory.RememberFact(1, "Runs SharpMUSH 1.1.3");
+		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", time.GetUtcNow());
 		time.Advance(TimeSpan.FromDays(20));
-		memory.RememberFact(1, "Runs SharpMUSH 1.1.3");
+		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", time.GetUtcNow());
 		time.Advance(TimeSpan.FromDays(20));
 		memory.Purge();
 
@@ -106,7 +106,7 @@ public class MemoryTests
 		var memory = Memory(time);
 		for (var i = 0; i < SharpieMemory.MaxFactsPerMember + 2; i++)
 		{
-			memory.RememberFact(1, $"Fact {i}");
+			memory.RememberFact(1, $"Fact {i}", time.GetUtcNow());
 			time.Advance(TimeSpan.FromMinutes(1));
 		}
 
@@ -119,12 +119,46 @@ public class MemoryTests
 	[Test]
 	public async Task AMemberCanMakeSharpieForget()
 	{
-		var memory = Memory(new FakeTime(Start));
-		memory.RememberFact(1, "Runs SharpMUSH 1.1.3");
-		memory.RememberFact(1, "Uses the Scene package");
+		var time = new FakeTime(Start);
+		var memory = Memory(time);
+		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", time.GetUtcNow());
+		memory.RememberFact(1, "Uses the Scene package", time.GetUtcNow());
 
 		await Assert.That(memory.ForgetMember(1)).IsEqualTo(2);
 		await Assert.That(memory.FactsAbout(1)).IsEmpty();
+	}
+
+	[Test]
+	public async Task AnAnswerStartedBeforeForgetMeKeepsNothing()
+	{
+		var time = new FakeTime(Start);
+		var memory = Memory(time);
+		var heardAt = time.GetUtcNow();
+		time.Advance(TimeSpan.FromSeconds(5));
+		memory.ForgetMember(1);
+		time.Advance(TimeSpan.FromSeconds(5));
+		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", heardAt);
+
+		await Assert.That(memory.FactsAbout(1)).IsEmpty();
+
+		memory.RememberFact(1, "Runs SharpMUSH 1.1.3", time.GetUtcNow());
+		await Assert.That(memory.FactsAbout(1)).IsEquivalentTo(["Runs SharpMUSH 1.1.3"]);
+	}
+
+	[Test]
+	public async Task FactsWithTheSameTimeKeepTheNewest()
+	{
+		var time = new FakeTime(Start);
+		var memory = Memory(time);
+		for (var i = 0; i < SharpieMemory.MaxFactsPerMember + 2; i++)
+		{
+			memory.RememberFact(1, $"Fact {i}", time.GetUtcNow());
+		}
+
+		var facts = memory.FactsAbout(1);
+		await Assert.That(facts.Count).IsEqualTo(SharpieMemory.MaxFactsPerMember);
+		await Assert.That(facts).DoesNotContain("Fact 0");
+		await Assert.That(facts).Contains($"Fact {SharpieMemory.MaxFactsPerMember + 1}");
 	}
 
 	[Test]

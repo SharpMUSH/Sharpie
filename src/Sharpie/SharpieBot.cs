@@ -95,7 +95,14 @@ public sealed class SharpieBot(
 		{
 			log.Purge(TimeSpan.FromDays(options.LogRetentionDays));
 			memory.Purge();
-			await PostWeeklyNotesAsync();
+			try
+			{
+				await PostWeeklyNotesAsync();
+			}
+			catch (Exception e) when (e is not OperationCanceledException)
+			{
+				logger.LogError(e, "Posting the weekly notes list failed");
+			}
 		}
 		while (await purge.WaitForNextTickAsync(stoppingToken));
 	}
@@ -388,6 +395,7 @@ public sealed class SharpieBot(
 
 			await ReactAsync(guild, trigger, SharpieFace.Thinking);
 			using var typing = thread.EnterTypingState();
+			var heardAt = time.GetUtcNow();
 			var question = await TranscriptAsync(thread, trigger, memory.FactsAbout(asker.Id));
 			Answer answer;
 			try
@@ -413,7 +421,7 @@ public sealed class SharpieBot(
 			await ClearWorkingAsync(guild, trigger);
 			foreach (var fact in answer.Remembered)
 			{
-				memory.RememberFact(asker.Id, fact);
+				memory.RememberFact(asker.Id, fact, heardAt);
 			}
 
 			if (answer is { EditedAnswer: { } corrected, HandedOver: false })
@@ -702,16 +710,15 @@ public sealed class SharpieBot(
 		}
 
 		var notes = memory.ActiveNotes();
-		memory.NotesListedAt = time.GetUtcNow();
-		if (notes.Count == 0)
+		if (notes.Count > 0)
 		{
-			return;
+			foreach (var part in ReplyText.Split(SharpieMemory.List(notes, $"/{NotesCommand}")))
+			{
+				await channel.SendMessageAsync(part, allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
+			}
 		}
 
-		foreach (var part in ReplyText.Split(SharpieMemory.List(notes, $"/{NotesCommand}")))
-		{
-			await channel.SendMessageAsync(part, allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
-		}
+		memory.NotesListedAt = time.GetUtcNow();
 	}
 
 	private static string Cut(string text, int limit) => text.Length <= limit ? text : text[..(limit - 1)] + "…";

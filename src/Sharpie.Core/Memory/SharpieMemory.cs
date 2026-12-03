@@ -41,6 +41,7 @@ public sealed class SharpieMemory
 			END;
 			CREATE TABLE IF NOT EXISTS member_facts(
 				member INTEGER NOT NULL, fact TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(member, fact));
+			CREATE TABLE IF NOT EXISTS forgotten(member INTEGER PRIMARY KEY, at TEXT NOT NULL);
 			CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
 			""");
 	}
@@ -99,12 +100,13 @@ public sealed class SharpieMemory
 
 	/// <summary>
 	/// Remembers something a member said about their own game, or confirms it again. A member keeps at most
-	/// <see cref="MaxFactsPerMember"/> facts; the oldest goes first.
+	/// <see cref="MaxFactsPerMember"/> facts; the oldest goes first. <paramref name="heardAt"/> is when the
+	/// answer that learned it began: a fact heard before the member last used /forget-me is not kept.
 	/// </summary>
-	public void RememberFact(ulong member, string fact)
+	public void RememberFact(ulong member, string fact, DateTimeOffset heardAt)
 	{
 		fact = fact.ReplaceLineEndings(" ").Trim();
-		if (fact.Length is 0 or > MaxFactCharacters)
+		if (fact.Length is 0 or > MaxFactCharacters || ForgotAt(member) is { } forgot && forgot >= heardAt)
 		{
 			return;
 		}
@@ -113,7 +115,7 @@ public sealed class SharpieMemory
 			("$member", (long)member), ("$fact", fact), ("$at", Stamp(time.GetUtcNow())));
 		Execute("""
 			DELETE FROM member_facts WHERE member = $member AND rowid NOT IN (
-				SELECT rowid FROM member_facts WHERE member = $member ORDER BY at DESC LIMIT $keep)
+				SELECT rowid FROM member_facts WHERE member = $member ORDER BY at DESC, rowid DESC LIMIT $keep)
 			""", ("$member", (long)member), ("$keep", MaxFactsPerMember));
 	}
 
@@ -135,12 +137,29 @@ public sealed class SharpieMemory
 	}
 
 	/// <summary>Forgets everything about a member. Returns how many facts went.</summary>
-	public int ForgetMember(ulong member) =>
-		Execute("DELETE FROM member_facts WHERE member = $member", ("$member", (long)member));
+	public int ForgetMember(ulong member)
+	{
+		Execute("INSERT OR REPLACE INTO forgotten(member, at) VALUES ($member, $at)",
+			("$member", (long)member), ("$at", Stamp(time.GetUtcNow())));
+		return Execute("DELETE FROM member_facts WHERE member = $member", ("$member", (long)member));
+	}
 
-	/// <summary>Drops member facts older than <see cref="MemberFactDays"/> days.</summary>
-	public void Purge() =>
-		Execute("DELETE FROM member_facts WHERE at < $before", ("$before", Stamp(time.GetUtcNow() - TimeSpan.FromDays(MemberFactDays))));
+	/// <summary>Drops member facts older than <see cref="MemberFactDays"/> days, and old /forget-me times.</summary>
+	public void Purge()
+	{
+		var before = Stamp(time.GetUtcNow() - TimeSpan.FromDays(MemberFactDays));
+		Execute("DELETE FROM member_facts WHERE at < $before", ("$before", before));
+		Execute("DELETE FROM forgotten WHERE at < $before", ("$before", before));
+	}
+
+	private DateTimeOffset? ForgotAt(ulong member)
+	{
+		using var connection = Open();
+		using var command = connection.CreateCommand();
+		command.CommandText = "SELECT at FROM forgotten WHERE member = $member";
+		Bind(command, ("$member", (long)member));
+		return command.ExecuteScalar() is string value ? DateTimeOffset.Parse(value, CultureInfo.InvariantCulture) : null;
+	}
 
 	/// <summary>When the list of notes was last posted for the Helpers, or null if never.</summary>
 	public DateTimeOffset? NotesListedAt
