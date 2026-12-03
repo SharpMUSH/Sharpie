@@ -398,7 +398,9 @@ public sealed class SharpieBot(
 
 			await ReactAsync(guild, trigger, SharpieFace.Thinking);
 			using var typing = thread.EnterTypingState();
-			var question = await TranscriptAsync(thread, trigger, memory.FactsAbout(asker.Id));
+			var (question, oldest) = await TranscriptAsync(thread, trigger, memory.FactsAbout(asker.Id));
+			// A fact can come from any message the transcript holds, so it dates from the oldest of them.
+			var heardAt = oldest < askedAt ? oldest : askedAt;
 			Answer answer;
 			try
 			{
@@ -423,7 +425,7 @@ public sealed class SharpieBot(
 			await ClearWorkingAsync(guild, trigger);
 			foreach (var fact in answer.Remembered)
 			{
-				memory.RememberFact(asker.Id, fact, askedAt);
+				memory.RememberFact(asker.Id, fact, heardAt);
 			}
 
 			if (answer is { EditedAnswer: { } corrected, HandedOver: false })
@@ -453,9 +455,10 @@ public sealed class SharpieBot(
 
 	/// <summary>
 	/// The post as Sharpie reads it: its title, then its recent messages in order, with text attachments. The
-	/// message to answer is marked, and is always kept, even when older messages are dropped to fit.
+	/// message to answer is marked, and is always kept, even when older messages are dropped to fit. Also returns
+	/// the time of the oldest message read, which a fact learned from the answer dates from.
 	/// </summary>
-	private async Task<string> TranscriptAsync(SocketThreadChannel thread, IUserMessage trigger, IReadOnlyList<string> facts)
+	private async Task<(string Transcript, DateTimeOffset Oldest)> TranscriptAsync(SocketThreadChannel thread, IUserMessage trigger, IReadOnlyList<string> facts)
 	{
 		var messages = (await thread.GetMessagesAsync(trigger.Id, Direction.Before, TranscriptMessages - 1).FlattenAsync())
 			.OrderBy(m => m.Id)
@@ -492,13 +495,13 @@ public sealed class SharpieBot(
 		var known = facts.Count == 0
 			? ""
 			: "<member_facts>\n" + string.Join('\n', facts.Select(f => "- " + f)) + "\n</member_facts>\n\n";
-		return $"""
+		return ($"""
 			A member asked in the SharpMUSH #sharpie-help forum. Reply to the message marked [Answer this].
 
 			{known}<post title="{thread.Name.Replace("\"", "'")}">
 			{transcript.ToString().Trim()}
 			</post>
-			""";
+			""", messages.Min(m => m.Timestamp));
 	}
 
 	private static bool IsReadableText(IAttachment attachment) =>
