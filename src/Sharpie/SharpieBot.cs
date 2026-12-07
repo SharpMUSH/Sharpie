@@ -26,6 +26,7 @@ public sealed class SharpieBot(
 	private const string SaveNoteCommand = "Save as Sharpie note";
 	private const string NotesCommand = "sharpie-notes";
 	private const string ForgetCommand = "forget-me";
+	private const string HelpCommand = "help";
 	private const string NoteModal = "sharpie:note:";
 	private const int MaxNoteQuestionCharacters = 1000;
 	private const int MaxNoteAnswerCharacters = 4000;
@@ -78,6 +79,7 @@ public sealed class SharpieBot(
 		client.SlashCommandExecuted += command => Detach(() => command.CommandName switch
 		{
 			NotesCommand => OnNotesCommandAsync(command),
+			HelpCommand => OnHelpCommandAsync(command),
 			ForgetCommand => OnForgetAsync(command),
 			_ => OnAskAsync(command),
 		});
@@ -154,7 +156,12 @@ public sealed class SharpieBot(
 			.WithName(ForgetCommand)
 			.WithDescription("Make Sharpie forget what you told them about your game.")
 			.Build());
-		logger.LogInformation("Registered /ask, /{Notes}, /{Forget} and \"{SaveNote}\" in {Guild}", NotesCommand, ForgetCommand, SaveNoteCommand, guild.Name);
+		await guild.CreateApplicationCommandAsync(new SlashCommandBuilder()
+			.WithName(HelpCommand)
+			.WithDescription("Sharpie reads a help topic, and says how it fits what this channel is talking about.")
+			.AddOption("topic", ApplicationCommandOptionType.String, "A help topic, as in the game: iter(), @dolist, substitutions", isRequired: false, maxLength: ChannelCall.MaxTopicCharacters)
+			.Build());
+		logger.LogInformation("Registered /ask, /{Help}, /{Notes}, /{Forget} and \"{SaveNote}\" in {Guild}", HelpCommand, NotesCommand, ForgetCommand, SaveNoteCommand, guild.Name);
 
 		var moods = Enum.GetValues<SharpieFace>().Where(face => guild.Stickers.Any(s => face.IsSticker(s.Name))).ToList();
 		logger.LogInformation("Stickers found: {Stickers}; moods with a sticker: {Moods}",
@@ -174,6 +181,7 @@ public sealed class SharpieBot(
 			return;
 		}
 
+		// In a help post, @help is a question like any other, so a Helper's reply still keeps Sharpie out.
 		var mentioned = message.MentionedUsers.Any(u => u.Id == client.CurrentUser.Id);
 		if (InHelpForum(message.Channel))
 		{
@@ -186,31 +194,26 @@ public sealed class SharpieBot(
 			return;
 		}
 
+		if (ChannelCall.Topic(message.Content) is { } topic)
+		{
+			await OnChannelCallAsync(userMessage, HelpAsk(topic, message.Author.Id));
+			return;
+		}
+
 		if (mentioned)
 		{
-			var question = message.Content.Replace(client.CurrentUser.Mention, "").Replace($"<@!{client.CurrentUser.Id}>", "").Trim();
-			if (question.Length == 0)
+			var said = message.Content.Replace(client.CurrentUser.Mention, "").Replace($"<@!{client.CurrentUser.Id}>", "").Trim();
+			if (said.Length > options.MaxQuestionCharacters)
 			{
+				await userMessage.ReplyAsync(TooLong(options.MaxQuestionCharacters), allowedMentions: AllowedMentions.None);
 				return;
 			}
 
-			if (question.Length > MaxOpenedQuestionCharacters)
-			{
-				await userMessage.ReplyAsync(TooLong(MaxOpenedQuestionCharacters), allowedMentions: AllowedMentions.None);
-				return;
-			}
-
-			if (!FitsInPost(message.Author, message.Channel, question))
-			{
-				await userMessage.ReplyAsync(TooManyLines, allowedMentions: AllowedMentions.None);
-				return;
-			}
-
-			var post = await OpenPostAsync(message.Author, message.Channel, question, message.Timestamp);
-			if (post is not null)
-			{
-				await userMessage.ReplyAsync($"I opened a post for this in the help forum: {post.Mention}", allowedMentions: AllowedMentions.None);
-			}
+			await OnChannelCallAsync(userMessage, new ChannelAsk(
+				said.Length == 0 ? "[mention]" : said,
+				"`/ask` opens a post a Helper can pick up.",
+				"I've nothing useful to add here. `/ask` opens a post a Helper can pick up.",
+				(channel, talk) => ChannelCall.MentionRequest(said, channel, talk, memory.FactsAbout(message.Author.Id))));
 		}
 	}
 
@@ -450,6 +453,186 @@ public sealed class SharpieBot(
 		finally
 		{
 			working.Release();
+		}
+	}
+
+	/// <summary>Where a channel call came from, and how to reply to it.</summary>
+	/// <param name="Trigger">The message that called Sharpie, which gets the mood reactions; null for <c>/help</c>.</param>
+	/// <param name="Send">Posts one part of the reply: the first part, or a later one, with a sticker or none.</param>
+	private sealed record Caller(SocketGuild Guild, IMessageChannel Channel, IUser Asker, IUserMessage? Trigger,
+		Func<string, bool, ISticker[]?, Task<IUserMessage>> Send)
+	{
+		public static Caller Replying(SocketGuild guild, IUserMessage trigger) =>
+			new(guild, trigger.Channel, trigger.Author, trigger, (text, first, stickers) => first
+				? ReplyOrSendAsync(trigger, text, stickers)
+				: SendAsync(trigger.Channel, text, stickers));
+
+		/// <summary>
+		/// A reply to the message, or, where Sharpie may not read the channel's history (which a reply needs), a
+		/// plain message that names the member instead.
+		/// </summary>
+		public static async Task<IUserMessage> ReplyOrSendAsync(IUserMessage trigger, string text, ISticker[]? stickers)
+		{
+			try
+			{
+				return await trigger.ReplyAsync(text, allowedMentions: AllowedMentions.None, stickers: stickers, flags: NoLinkPreviews);
+			}
+			catch (Discord.Net.HttpException)
+			{
+				var named = $"{trigger.Author.Mention} {text}";
+				return await SendAsync(trigger.Channel, named.Length <= ReplyText.DiscordLimit ? named : text, stickers);
+			}
+		}
+
+		private static async Task<IUserMessage> SendAsync(IMessageChannel channel, string text, ISticker[]? stickers) =>
+			await channel.SendMessageAsync(text, allowedMentions: AllowedMentions.None, stickers: stickers, flags: NoLinkPreviews);
+	}
+
+	/// <summary>What a channel call asks for.</summary>
+	/// <param name="Logged">What the log keeps as the question.</param>
+	/// <param name="Instead">Where the member can turn while Sharpie can't answer.</param>
+	/// <param name="Empty">The reply when Sharpie wrote nothing.</param>
+	/// <param name="Request">The request, given the channel's name and recent talk.</param>
+	private sealed record ChannelAsk(string Logged, string Instead, string Empty, Func<string, string, string> Request);
+
+	private ChannelAsk HelpAsk(string topic, ulong asker) => new(
+		$"help {topic}",
+		$"{InGame(topic)} in the game has the entry.",
+		$"I couldn't find {InGame(topic)} in the docs. `/ask` opens a post a Helper can pick up.",
+		(channel, talk) => ChannelCall.HelpRequest(topic, index.Index.HelpEntry(topic), channel, talk, memory.FactsAbout(asker)));
+
+	/// <summary>Why a channel call can't be answered now, with the mood to show, or null when it can.</summary>
+	private (string Text, SharpieFace Face)? Refusal(ulong asker, ChannelAsk ask) =>
+		limiter.TryAsk(asker) is { } again
+			? ($"You've asked me a lot today. I can take your next one <t:{again.ToUnixTimeSeconds()}:R>. Until then, {ask.Instead}", SharpieFace.Annoyed)
+			: log.OverLimit(spendLimits)
+				? ($"I'm resting for now. {ask.Instead}", SharpieFace.Sleepy)
+				: null;
+
+	/// <summary><c>@help</c>, or a mention outside the help forum: answered in the channel, under the message.</summary>
+	private async Task OnChannelCallAsync(SocketUserMessage trigger, ChannelAsk ask)
+	{
+		var guild = ((SocketGuildChannel)trigger.Channel).Guild;
+		if (Refusal(trigger.Author.Id, ask) is { } refused)
+		{
+			await ReactAsync(guild, trigger, refused.Face);
+			await Caller.ReplyOrSendAsync(trigger, refused.Text, Sticker(guild, refused.Face));
+			return;
+		}
+
+		await AnswerInChannelAsync(Caller.Replying(guild, trigger), ask);
+	}
+
+	/// <summary><c>/help</c>: the same as <c>@help</c>. A refusal is shown only to the member; the answer is public.</summary>
+	private async Task OnHelpCommandAsync(SocketSlashCommand command)
+	{
+		if (command.GuildId is not { } guildId || client.GetGuild(guildId) is not { } guild || command.Channel is not { } channel)
+		{
+			await command.RespondAsync("Use /help in a channel of the SharpMUSH server.", ephemeral: true);
+			return;
+		}
+
+		var topic = ChannelCall.Topic("@help " + (command.Data.Options.FirstOrDefault(o => o.Name == "topic")?.Value as string ?? ""))!;
+		var ask = HelpAsk(topic, command.User.Id);
+		if (Refusal(command.User.Id, ask) is { } refused)
+		{
+			await command.RespondAsync(refused.Text, ephemeral: true, allowedMentions: AllowedMentions.None);
+			return;
+		}
+
+		await command.DeferAsync();
+		await AnswerInChannelAsync(new Caller(guild, channel, command.User, null,
+			async (text, _, _) => await command.FollowupAsync(text, allowedMentions: AllowedMentions.None, flags: NoLinkPreviews)), ask);
+	}
+
+	/// <summary>
+	/// Answers a channel call where it was made, with the channel's recent talk as context. It counts against
+	/// the same limits as a question. It hands nothing to the Helpers, and keeps no member facts, since the talk
+	/// it reads is mostly other people's.
+	/// </summary>
+	private async Task AnswerInChannelAsync(Caller caller, ChannelAsk ask)
+	{
+		var (guild, channel, asker, trigger, send) = caller;
+		await working.WaitAsync(stopping);
+		try
+		{
+			// A call that waited for its turn may find the budget spent by the ones before it.
+			if (log.OverLimit(spendLimits))
+			{
+				await ReactAsync(guild, trigger, SharpieFace.Sleepy);
+				await send($"I'm resting for now. {ask.Instead}", true, Sticker(guild, SharpieFace.Sleepy));
+				return;
+			}
+
+			await ReactAsync(guild, trigger, SharpieFace.Thinking);
+			using var typing = trigger is null ? null : channel.EnterTypingState();
+			Answer answer;
+			try
+			{
+				var request = ask.Request(channel.Name, ChannelCall.Conversation(await ChannelTalkAsync(channel, trigger?.Id)));
+				answer = await answerer.AnswerAsync(request, async stage =>
+				{
+					if (stage == AnswerStage.ThinkingHard)
+					{
+						await UnreactAsync(guild, trigger, SharpieFace.Thinking);
+						await ReactAsync(guild, trigger, SharpieFace.Sweat);
+					}
+				}, log.RecordSpend, stopping);
+			}
+			catch (Exception e) when (e is not OperationCanceledException)
+			{
+				logger.LogError(e, "Answering {Ask} in channel {Channel} failed", ask.Logged, channel.Id);
+				await ClearWorkingAsync(guild, trigger);
+				await ReactAsync(guild, trigger, SharpieFace.Sleepy);
+				await send($"I can't think straight right now. {ask.Instead}", true, null);
+				return;
+			}
+
+			await ClearWorkingAsync(guild, trigger);
+			var written = answer.EditedAnswer ?? answer.Text;
+			var text = written.Length > 0 ? ReplyText.RemoveForeignLinks(written) : ask.Empty;
+			IUserMessage? last = null;
+			var parts = ReplyText.Split(text);
+			for (var i = 0; i < parts.Count; i++)
+			{
+				last = await send(parts[i], i == 0, i == parts.Count - 1 ? Sticker(guild, SharpieFace.Smug) : null);
+			}
+
+			// The log keeps the call, not the channel's talk: that is other members' words, not a question to review.
+			log.RecordAnswer(channel.Id, last?.Id ?? 0, asker.Username, ask.Logged, text, answer.HandOverReason, answer.CostUsd);
+			await ReactAsync(guild, trigger, written.Length > 0 ? SharpieFace.Smug : SharpieFace.Confused);
+		}
+		finally
+		{
+			working.Release();
+		}
+	}
+
+	/// <summary>The in-game command for a topic, as inline code that survives a backtick in the topic.</summary>
+	private static string InGame(string topic) => topic.Contains('`') ? $"`` help {topic} ``" : $"`help {topic}`";
+
+	/// <summary>
+	/// The channel's messages before a channel call, oldest first: before the calling message, or the latest
+	/// for <c>/help</c>. Without Read Message History there are none, and Sharpie answers without them.
+	/// </summary>
+	private async Task<IReadOnlyList<ChannelCall.Line>> ChannelTalkAsync(IMessageChannel channel, ulong? before)
+	{
+		try
+		{
+			var messages = before is { } id
+				? await channel.GetMessagesAsync(id, Direction.Before, TranscriptMessages).FlattenAsync()
+				: await channel.GetMessagesAsync(TranscriptMessages).FlattenAsync();
+			return messages
+				.OrderBy(m => m.Id)
+				.Select(m => new ChannelCall.Line(
+					m.Author.Id == client.CurrentUser.Id ? "Sharpie (you)" : (m.Author as IGuildUser)?.DisplayName ?? m.Author.GlobalName ?? m.Author.Username,
+					m.Content))
+				.ToList();
+		}
+		catch (Discord.Net.HttpException e)
+		{
+			logger.LogWarning(e, "Could not read the talk in channel {Channel} for help; Sharpie needs Read Message History there", channel.Id);
+			return [];
 		}
 	}
 
@@ -811,13 +994,14 @@ public sealed class SharpieBot(
 	private ISticker[]? Sticker(SocketGuild guild, SharpieFace face) =>
 		options.Stickers && guild.Stickers.FirstOrDefault(s => face.IsSticker(s.Name)) is { } sticker ? [sticker] : null;
 
-	private static Task ReactAsync(SocketGuild guild, IMessage message, SharpieFace face) =>
-		Try(() => message.AddReactionAsync(Face(guild, face)));
+	/// <summary>Adds a mood reaction. A help call made with <c>/help</c> has no message to react to.</summary>
+	private static Task ReactAsync(SocketGuild guild, IMessage? message, SharpieFace face) =>
+		message is null ? Task.CompletedTask : Try(() => message.AddReactionAsync(Face(guild, face)));
 
-	private Task UnreactAsync(SocketGuild guild, IMessage message, SharpieFace face) =>
-		Try(() => message.RemoveReactionAsync(Face(guild, face), client.CurrentUser.Id));
+	private Task UnreactAsync(SocketGuild guild, IMessage? message, SharpieFace face) =>
+		message is null ? Task.CompletedTask : Try(() => message.RemoveReactionAsync(Face(guild, face), client.CurrentUser.Id));
 
-	private async Task ClearWorkingAsync(SocketGuild guild, IMessage message)
+	private async Task ClearWorkingAsync(SocketGuild guild, IMessage? message)
 	{
 		foreach (var face in SharpieFaces.Working)
 		{

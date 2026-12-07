@@ -18,11 +18,13 @@ Sharpie answers SharpMUSH questions in Discord. They read only the public docume
 
 ## How it works
 
-- Each question is a post in the `#sharpie-help` forum. `/ask`, or a mention of Sharpie in another channel, opens a post for you.
+- Each question is a post in the `#sharpie-help` forum. `/ask` in another channel opens a post for you.
+- Mention Sharpie in any other channel and they reply there, with their take on the channel's recent talk and an answer to whatever you asked them. No post is opened; `/ask` is the way to get one.
 - Every answer has two buttons. **Solved** (the asker or a Helper) tags the post Answered. **Get a person** tags it Needs a person and pings the Helper role. A 👎 on an answer does the same.
 - Ask Sharpie to correct something in their answer and they edit it in place, then reply "Edited my answer" with a link and a line on what changed.
 - Once a Helper replies in a post, Sharpie stays out of it unless mentioned.
-- Limits: 5 questions an hour and 20 a day per member, raised automatically when answers cost less than planned (see below), and $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
+- `@help <topic>` in any channel, or `/help topic:<topic>`, gets the in-game help entry answered right there, followed by a **Here:** line on how it applies to what the channel was just talking about (its last 30 messages, when Sharpie may read the history). A bare `@help` reads the `help` topic, as in the game. It counts against the same limits as a question, hands nothing to the Helpers and keeps no member facts. The log keeps the call and the answer, not the channel's talk. Discord suggests the Helper role while `@help` is typed; keep typing past the suggestion rather than pressing Tab or Enter on it.
+- Limits: 20 questions an hour and 100 a day per member, counting `@help`, `/help` and mentions, raised automatically when answers cost less than planned (see below), and $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
 - Questions and answers are kept 30 days for review, then deleted. Spend totals are kept a year.
 
 ## What Sharpie remembers
@@ -50,7 +52,7 @@ Sharpie's character and voice are in [`Personality.md`](src/Sharpie.Core/Answeri
 
 Every request starts with the same prefix: Sharpie's instructions, the whole [softcode guide](https://github.com/SharpMUSH/SharpMUSH.Guide/blob/main/skills/writing-sharpmush-softcode/SKILL.md), and a map of every docs page (title, address, help topic), about 40,000 tokens. The guide and the map come from the local copy of the docs, so they change only when the index is rebuilt. The prefix carries a one-hour cache marker, so a question within the hour reads it at $0.20 per million tokens instead of $4. When nobody has asked for 55 minutes, Sharpie sends a request that only reads the cache, which keeps it warm for under a cent; writing it again would cost about 32 cents. Within one question, the pages Sharpie reads are cached for five minutes between its steps.
 
-Whatever that saves goes back to members. Each question asked, Sharpie divides the last 7 days' spend (keeping the cache warm included) by the questions answered or handed over, once there are at least 10. When that is under the 15 cents the limits were planned for, the per-member limits grow by the same ratio, up to three times: at 10 cents a question, members get 7 an hour and 30 a day. The spend limits still apply.
+Whatever that saves goes back to members. Each question asked, Sharpie divides the last 7 days' spend (keeping the cache warm included) by the questions answered or handed over, once there are at least 10. When that is under the 15 cents the limits were planned for, the per-member limits grow by the same ratio, up to three times: at 10 cents a question, members get 30 an hour and 150 a day. The spend limits still apply.
 
 ## Setting it up
 
@@ -98,7 +100,7 @@ Every setting lives under `Sharpie__` in `.env`:
 | `GuildId`, `HelpForumId`, `HelperRoleId` | none | Required |
 | `Model`, `Effort` | `claude-opus-5-5`, `medium` | |
 | `MonthlyLimitUsd`, `DailyLimitUsd` | 150, 15 | Checked before each question |
-| `QuestionsPerHour`, `QuestionsPerDay` | 5, 20 | Per member |
+| `QuestionsPerHour`, `QuestionsPerDay` | 20, 100 | Per member |
 | `Concurrency` | 3 | Questions answered at once |
 | `Stickers` | true | Add the mood's sticker to answers, hand-overs and limit messages |
 | `KeepCacheWarm` | true | Renew the one-hour cache while the forum is quiet |
