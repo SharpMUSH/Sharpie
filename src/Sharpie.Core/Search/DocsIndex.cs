@@ -214,6 +214,43 @@ public sealed partial class DocsIndex(string path)
 	}
 
 	/// <summary>
+	/// The help entry the game shows for <c>help &lt;topic&gt;</c>, read from its section on, or null when no page
+	/// has that topic. Case is ignored, and <c>iter</c> finds <c>iter()</c> as it does in the game.
+	/// </summary>
+	public string? HelpEntry(string topic, int limit = 6_000)
+	{
+		topic = topic.Trim().ToLowerInvariant();
+		if (topic.Length == 0)
+		{
+			return null;
+		}
+
+		string url;
+		using (var connection = Open(Path, SqliteOpenMode.ReadOnly))
+		using (var command = Command(connection, """
+			SELECT s.url, s.anchor
+			FROM sections s
+			JOIN pages p ON p.url = s.url
+			WHERE lower(coalesce(s.help, p.help)) IN ($topic, $function)
+			ORDER BY lower(coalesce(s.help, p.help)) = $topic DESC, s.ordinal
+			LIMIT 1
+			"""))
+		{
+			Bind(command, ("$topic", topic), ("$function", topic.EndsWith("()", StringComparison.Ordinal) ? topic : topic + "()"));
+			using var reader = command.ExecuteReader();
+			if (!reader.Read())
+			{
+				return null;
+			}
+
+			var anchor = reader.GetString(1);
+			url = anchor.Length == 0 ? reader.GetString(0) : $"{reader.GetString(0)}#{anchor}";
+		}
+
+		return ReadPage(url, limit);
+	}
+
+	/// <summary>
 	/// Each word of the query as a quoted FTS5 term, joined with OR, so nothing a person types is read as
 	/// query syntax.
 	/// </summary>

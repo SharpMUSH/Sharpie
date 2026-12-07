@@ -22,6 +22,7 @@ Sharpie answers SharpMUSH questions in Discord. They read only the public docume
 - Every answer has two buttons. **Solved** (the asker or a Helper) tags the post Answered. **Get a person** tags it Needs a person and pings the Helper role. A 👎 on an answer does the same.
 - Ask Sharpie to correct something in their answer and they edit it in place, then reply "Edited my answer" with a link and a line on what changed.
 - Once a Helper replies in a post, Sharpie stays out of it unless mentioned.
+- `@help <topic>` in any channel, or `/help topic:<topic>`, gets the in-game help entry answered right there, followed by a **Here:** line on how it applies to what the channel was just talking about (its last 30 messages, when Sharpie may read the history). A bare `@help` reads the `help` topic, as in the game. It counts against the same limits as a question, hands nothing to the Helpers and keeps no member facts. The log keeps the call and the answer, not the channel's talk. Discord suggests the Helper role while `@help` is typed; keep typing past the suggestion rather than pressing Tab or Enter on it.
 - Limits: 5 questions an hour and 20 a day per member, raised automatically when answers cost less than planned (see below), and $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
 - Questions and answers are kept 30 days for review, then deleted. Spend totals are kept a year.
 

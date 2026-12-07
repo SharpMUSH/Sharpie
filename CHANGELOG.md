@@ -2,13 +2,14 @@
 
 ## [Unreleased]
 
+- `@help <topic>` in any channel, or `/help`, answers there with the in-game help entry and a **Here:** line on how it applies to the channel's recent talk.
 - Helpers can save a message as a Helper note (Apps › Save as Sharpie note). Sharpie searches notes beside the docs and cites them; `/sharpie-notes` lists or retires them, and the list can be posted weekly to fold into the docs.
 - Sharpie remembers short facts a member states about their own game, uses them only for that member, and drops them after 30 days; `/forget-me` clears them.
 - A kaomoji's backticks are escaped before posting, so ``(・`ω´・)`` no longer opens inline code, and none of Sharpie's example kaomoji has one.
 - Sharpie's answers, edits and hand-overs carry no link previews, so the Sources line no longer adds a card for every address.
 - Asked to correct their answer, Sharpie edits it in place, keeping its buttons, and posts a new reply that links to it and says what changed. An answer split over several messages gets the correction as a new answer instead.
 - Sharpie is told how Discord formats a message: softcode always goes in code, an attribute tree inline is wrapped in double backticks, and characters meant literally are escaped. A reply that leaves a backtick outside code, such as ``DATA`42`TO`` written as plain text, is sent back for one rewrite.
-- Sharpie answers questions in the `#help` forum from the public SharpMUSH docs, with sources, reactions and stickers that show what they are doing, Solved and Get a person buttons, per-member and spend limits, and a 30-day log.
+- Sharpie answers questions in the `#sharpie-help` forum from the public SharpMUSH docs, with sources, reactions and stickers that show what they are doing, Solved and Get a person buttons, per-member and spend limits, and a 30-day log.
 - The bot token and API key are Docker secrets readable only by the container's user; the container runs read-only, without capabilities or privilege escalation.
 - Sharpie has a personality file: a smug coder, they/them, with no cat mannerisms and a list of phrases they never use.
 - Sharpie doesn't talk about their own reading or certainty, or use signposts and staged contrasts.
