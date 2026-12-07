@@ -23,8 +23,8 @@ public sealed class SharpieOptions
 
 	public decimal MonthlyLimitUsd { get; set; } = 150m;
 	public decimal DailyLimitUsd { get; set; } = 15m;
-	public int QuestionsPerHour { get; set; } = 5;
-	public int QuestionsPerDay { get; set; } = 20;
+	public int QuestionsPerHour { get; set; } = 20;
+	public int QuestionsPerDay { get; set; } = 100;
 
 	/// <summary>How many questions Sharpie works on at once; later ones wait their turn.</summary>
 	public int Concurrency { get; set; } = 3;

@@ -4,10 +4,10 @@ using System.Text.RegularExpressions;
 namespace Sharpie.Core.Answering;
 
 /// <summary>
-/// <c>@help &lt;topic&gt;</c> typed in any channel: Sharpie answers there with what the help entry says, and how
-/// it bears on what the channel is talking about.
+/// A call to Sharpie in an ordinary channel, outside the help forum, answered in that channel with its recent
+/// talk as context: <c>@help &lt;topic&gt;</c> (or <c>/help</c>), or a mention of Sharpie.
 /// </summary>
-public static partial class HelpCall
+public static partial class ChannelCall
 {
 	public const int MaxTopicCharacters = 100;
 
@@ -53,15 +53,11 @@ public static partial class HelpCall
 	}
 
 	/// <summary>The request for one call. <paramref name="entry"/> is the help page, when one has that topic.</summary>
-	public static string Request(string topic, string? entry, string channel, string conversation, IReadOnlyList<string> facts)
+	public static string HelpRequest(string topic, string? entry, string channel, string conversation, IReadOnlyList<string> facts)
 	{
 		var text = new StringBuilder();
 		text.Append($"A member typed @help {topic} in #{channel}. Reply in that channel as the rules for @help say.\n\n");
-		if (facts.Count > 0)
-		{
-			text.Append("<member_facts>\n").AppendJoin('\n', facts.Select(f => "- " + f)).Append("\n</member_facts>\n\n");
-		}
-
+		AppendFacts(text, facts);
 		text.Append($"<help_call topic=\"{Attribute(topic)}\" channel=\"{Attribute(channel)}\">\n");
 		text.Append(entry is null
 			? $"No help topic is named \"{topic}\". Find what the member meant with search_docs.\n"
@@ -69,6 +65,30 @@ public static partial class HelpCall
 		text.Append("<channel>\n").Append(conversation.Length == 0 ? "[No recent messages.]" : conversation).Append("\n</channel>\n");
 		text.Append("</help_call>");
 		return text.ToString();
+	}
+
+	/// <summary>
+	/// The request for a mention: the member's message, which may be empty, and the talk before it. Sharpie
+	/// replies with their take on the conversation.
+	/// </summary>
+	public static string MentionRequest(string message, string channel, string conversation, IReadOnlyList<string> facts)
+	{
+		var text = new StringBuilder();
+		text.Append($"A member mentioned you in #{channel}. Reply in that channel as the rules for mentions say.\n\n");
+		AppendFacts(text, facts);
+		text.Append($"<mention channel=\"{Attribute(channel)}\">\n");
+		text.Append("<channel>\n").Append(conversation.Length == 0 ? "[No recent messages.]" : conversation).Append("\n</channel>\n");
+		text.Append("<message>\n").Append(message.Trim().Length == 0 ? "[Only the mention, no words.]" : message.Trim()).Append("\n</message>\n");
+		text.Append("</mention>");
+		return text.ToString();
+	}
+
+	private static void AppendFacts(StringBuilder text, IReadOnlyList<string> facts)
+	{
+		if (facts.Count > 0)
+		{
+			text.Append("<member_facts>\n").AppendJoin('\n', facts.Select(f => "- " + f)).Append("\n</member_facts>\n\n");
+		}
 	}
 
 	private static string Attribute(string value) => value.Replace('"', '\'').ReplaceLineEndings(" ");

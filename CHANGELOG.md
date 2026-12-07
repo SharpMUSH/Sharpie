@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A mention of Sharpie outside the help forum is answered in that channel, with their take on its recent talk, instead of opening a post. Only `/ask` opens a post.
+- The per-member limits are 20 questions an hour and 100 a day, up from 5 and 20.
 - `@help <topic>` in any channel, or `/help`, answers there with the in-game help entry and a **Here:** line on how it applies to the channel's recent talk.
 - Helpers can save a message as a Helper note (Apps › Save as Sharpie note). Sharpie searches notes beside the docs and cites them; `/sharpie-notes` lists or retires them, and the list can be posted weekly to fold into the docs.
 - Sharpie remembers short facts a member states about their own game, uses them only for that member, and drops them after 30 days; `/forget-me` clears them.
