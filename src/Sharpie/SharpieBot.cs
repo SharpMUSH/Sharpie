@@ -181,13 +181,8 @@ public sealed class SharpieBot(
 			return;
 		}
 
+		// In a help post, @help is a question like any other, so a Helper's reply still keeps Sharpie out.
 		var mentioned = message.MentionedUsers.Any(u => u.Id == client.CurrentUser.Id);
-		if (ChannelCall.Topic(message.Content) is { } topic)
-		{
-			await OnChannelCallAsync(userMessage, HelpAsk(topic, message.Author.Id));
-			return;
-		}
-
 		if (InHelpForum(message.Channel))
 		{
 			var thread = (SocketThreadChannel)message.Channel;
@@ -196,6 +191,12 @@ public sealed class SharpieBot(
 				await AnswerInPostAsync(thread, userMessage, message.Author, userMessage.Timestamp);
 			}
 
+			return;
+		}
+
+		if (ChannelCall.Topic(message.Content) is { } topic)
+		{
+			await OnChannelCallAsync(userMessage, HelpAsk(topic, message.Author.Id));
 			return;
 		}
 
@@ -462,9 +463,29 @@ public sealed class SharpieBot(
 		Func<string, bool, ISticker[]?, Task<IUserMessage>> Send)
 	{
 		public static Caller Replying(SocketGuild guild, IUserMessage trigger) =>
-			new(guild, trigger.Channel, trigger.Author, trigger, async (text, first, stickers) => first
-				? await trigger.ReplyAsync(text, allowedMentions: AllowedMentions.None, stickers: stickers, flags: NoLinkPreviews)
-				: await trigger.Channel.SendMessageAsync(text, allowedMentions: AllowedMentions.None, stickers: stickers, flags: NoLinkPreviews));
+			new(guild, trigger.Channel, trigger.Author, trigger, (text, first, stickers) => first
+				? ReplyOrSendAsync(trigger, text, stickers)
+				: SendAsync(trigger.Channel, text, stickers));
+
+		/// <summary>
+		/// A reply to the message, or, where Sharpie may not read the channel's history (which a reply needs), a
+		/// plain message that names the member instead.
+		/// </summary>
+		public static async Task<IUserMessage> ReplyOrSendAsync(IUserMessage trigger, string text, ISticker[]? stickers)
+		{
+			try
+			{
+				return await trigger.ReplyAsync(text, allowedMentions: AllowedMentions.None, stickers: stickers, flags: NoLinkPreviews);
+			}
+			catch (Discord.Net.HttpException)
+			{
+				var named = $"{trigger.Author.Mention} {text}";
+				return await SendAsync(trigger.Channel, named.Length <= ReplyText.DiscordLimit ? named : text, stickers);
+			}
+		}
+
+		private static async Task<IUserMessage> SendAsync(IMessageChannel channel, string text, ISticker[]? stickers) =>
+			await channel.SendMessageAsync(text, allowedMentions: AllowedMentions.None, stickers: stickers, flags: NoLinkPreviews);
 	}
 
 	/// <summary>What a channel call asks for.</summary>
@@ -495,7 +516,7 @@ public sealed class SharpieBot(
 		if (Refusal(trigger.Author.Id, ask) is { } refused)
 		{
 			await ReactAsync(guild, trigger, refused.Face);
-			await trigger.ReplyAsync(refused.Text, allowedMentions: AllowedMentions.None, stickers: Sticker(guild, refused.Face));
+			await Caller.ReplyOrSendAsync(trigger, refused.Text, Sticker(guild, refused.Face));
 			return;
 		}
 
@@ -545,10 +566,10 @@ public sealed class SharpieBot(
 
 			await ReactAsync(guild, trigger, SharpieFace.Thinking);
 			using var typing = trigger is null ? null : channel.EnterTypingState();
-			var request = ask.Request(channel.Name, ChannelCall.Conversation(await ChannelTalkAsync(channel, trigger?.Id)));
 			Answer answer;
 			try
 			{
+				var request = ask.Request(channel.Name, ChannelCall.Conversation(await ChannelTalkAsync(channel, trigger?.Id)));
 				answer = await answerer.AnswerAsync(request, async stage =>
 				{
 					if (stage == AnswerStage.ThinkingHard)
