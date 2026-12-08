@@ -339,6 +339,13 @@ public static partial class MarkdownPage
 				continue;
 			}
 
+			// A heading that starts no section, such as the title or a fourth-level one, still takes its anchor,
+			// so a later heading with the same text is numbered as the rendered page numbers it.
+			if (fence is null && OtherHeading().Match(line) is { Success: true } other)
+			{
+				UniqueAnchor(Slug(other.Groups["text"].Value.Trim()), anchors);
+			}
+
 			if (fence is null && line.StartsWith("# ", StringComparison.Ordinal) && sections.Count == 0 && current.Length == 0)
 			{
 				continue;
@@ -402,6 +409,9 @@ public static partial class MarkdownPage
 
 	[GeneratedRegex(@"</?(?<name>[A-Za-z][A-Za-z0-9.]*)(\s[^<>]*)?/?>")]
 	private static partial Regex Tag();
+
+	[GeneratedRegex(@"^(?:#|#{4,6})(?:[ \t]+(?<text>.*?))?[ \t]*#*[ \t]*$")]
+	private static partial Regex OtherHeading();
 
 	[GeneratedRegex(@"\n{3,}")]
 	private static partial Regex BlankRuns();

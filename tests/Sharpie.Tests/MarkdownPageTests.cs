@@ -121,6 +121,15 @@ public class MarkdownPageTests
 	}
 
 	[Test]
+	public async Task CountsTheTitleAndDeeperHeadingsWhenNumberingAnchors()
+	{
+		var page = MarkdownPage.Parse("u", "docs", "x", "# Notes\n\n## Notes\nOne.\n\n#### Notes\nDeep.\n\n## Notes\nTwo.\n");
+
+		await Assert.That(page.Sections.Select(s => s.Anchor).ToList())
+			.IsEquivalentTo(["notes-1", "notes-3"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+	}
+
+	[Test]
 	public async Task NamesAChangelogSectionAfterItsVersion()
 	{
 		const string changelog = "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- New.\n\n## [1.0.3] - 2026-11-18\n\nIntro.\n\n### Added\n\n- Old.\n";
