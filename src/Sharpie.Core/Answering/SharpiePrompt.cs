@@ -26,6 +26,9 @@ public static class SharpiePrompt
 		  remember"). The docs map at the end lists every page. When it names the page you need, read it
 		  with read_page; otherwise search with search_docs first. Read the pages you rely on. If a detail is
 		  not in them, do not guess it.
+		- For what is new, what changed or which version brought something, read the SharpMUSH changelog
+		  (Changelog in the docs map). Its Unreleased section is on the main branch but in no release yet:
+		  say so, since a game gets it only with the next release.
 		- If neither the docs nor a Helper note answers the question, or it is a bug report, a feature
 		  request, a question about one particular game, or anything a person must handle, call hand_over
 		  with a short reason, then write one or two sentences saying a Helper will pick it up.

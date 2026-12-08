@@ -18,13 +18,19 @@ public static partial class MarkdownPage
 	/// gives a section, else the page's own name, else the heading itself, as on the pages that collect
 	/// several short topics under no name of their own.
 	/// </param>
-	public static DocPage Parse(string url, string source, string fallbackTitle, string markdown, bool helpTopics = false)
+	/// <param name="nestSubheadings">
+	/// True to name a third-level section after the second-level one it sits under too, as
+	/// "[1.0.3] - 2026-11-18 › Added" in a changelog, where the third-level headings repeat under every
+	/// version and mean nothing alone.
+	/// </param>
+	public static DocPage Parse(string url, string source, string fallbackTitle, string markdown, bool helpTopics = false,
+		bool nestSubheadings = false)
 	{
 		var text = markdown.Replace("\r\n", "\n");
 		var (frontMatter, body) = SplitFrontMatter(text);
 		var title = FrontMatterValue(frontMatter, "title") ?? FirstHeading(body) ?? fallbackTitle;
 		var (helpTopic, sectionTopics) = HelpLookup(body);
-		var sections = Split(Clean(body));
+		var sections = Split(Clean(body), nestSubheadings);
 		if (helpTopics)
 		{
 			sections = sections
@@ -291,10 +297,13 @@ public static partial class MarkdownPage
 		}
 	}
 
-	private static List<DocSection> Split(string clean)
+	private static List<DocSection> Split(string clean, bool nestSubheadings)
 	{
 		var sections = new List<DocSection>();
 		var heading = "";
+		var anchor = "";
+		var parent = "";
+		var anchors = new HashSet<string>(StringComparer.Ordinal);
 		var current = new StringBuilder();
 		Fence? fence = null;
 
@@ -303,7 +312,7 @@ public static partial class MarkdownPage
 			var text = current.ToString().Trim();
 			if (text.Length > 0 || heading.Length > 0)
 			{
-				sections.Add(new DocSection(heading, Slug(heading), text));
+				sections.Add(new DocSection(heading, anchor, text));
 			}
 
 			current.Clear();
@@ -322,7 +331,11 @@ public static partial class MarkdownPage
 			if (fence is null && (line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal)))
 			{
 				Flush();
-				heading = line.TrimStart('#').Trim();
+				var own = line.TrimStart('#').Trim();
+				var subheading = line.StartsWith("### ", StringComparison.Ordinal);
+				parent = subheading ? parent : own;
+				heading = nestSubheadings && subheading && parent.Length > 0 ? $"{parent} › {own}" : own;
+				anchor = UniqueAnchor(Slug(own), anchors);
 				continue;
 			}
 
@@ -336,6 +349,21 @@ public static partial class MarkdownPage
 
 		Flush();
 		return sections;
+	}
+
+	/// <summary>
+	/// A heading's fragment as GitHub and Starlight give it when the same one comes again on a page: the
+	/// second <c>added</c> is <c>added-1</c>, the third <c>added-2</c>.
+	/// </summary>
+	private static string UniqueAnchor(string slug, HashSet<string> taken)
+	{
+		var anchor = slug;
+		for (var n = 1; !taken.Add(anchor); n++)
+		{
+			anchor = $"{slug}-{n}";
+		}
+
+		return anchor;
 	}
 
 	/// <summary>The fragment Starlight gives a heading: lower case, punctuation dropped, spaces as hyphens.</summary>

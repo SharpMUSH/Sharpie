@@ -1,6 +1,10 @@
 namespace Sharpie.Core.Corpus;
 
 /// <summary>A public repository Sharpie reads, and how its files map to addresses a reader can open.</summary>
+/// <param name="SparsePaths">
+/// When set, the only files checked out, for a repository much larger than the pages Sharpie reads from it.
+/// </param>
+/// <param name="NestSubheadings">Whether a third-level section is named after its second-level one too.</param>
 public sealed record CorpusSource(
 	string Name,
 	string Repository,
@@ -8,7 +12,9 @@ public sealed record CorpusSource(
 	string Root,
 	Func<string, bool> Includes,
 	Func<string, string> UrlFor,
-	Func<string, bool>? IsHelpTopic = null)
+	Func<string, bool>? IsHelpTopic = null,
+	IReadOnlyList<string>? SparsePaths = null,
+	bool NestSubheadings = false)
 {
 	/// <summary>Every public source Sharpie answers from.</summary>
 	public static IReadOnlyList<CorpusSource> Public { get; } =
@@ -27,6 +33,11 @@ public sealed record CorpusSource(
 		new("packages", "https://github.com/SharpMUSH/SharpMUSH.Packages.git", "main", "",
 			path => path.Count(c => c == '/') == 1 && path.EndsWith("/README.md", StringComparison.Ordinal),
 			path => GitHubUrl("SharpMUSH.Packages", path)),
+		new("changelog", "https://github.com/SharpMUSH/SharpMUSH.git", "main", "",
+			path => path == "CHANGELOG.md",
+			path => GitHubUrl("SharpMUSH", path),
+			SparsePaths: ["/CHANGELOG.md"],
+			NestSubheadings: true),
 	];
 
 	/// <summary>The sharpmush.com address of a file under the docs site's content folder.</summary>
