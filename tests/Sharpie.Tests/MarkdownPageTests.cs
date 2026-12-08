@@ -112,6 +112,69 @@ public class MarkdownPageTests
 		await Assert.That(CorpusSource.DocsUrl(path)).IsEqualTo(url);
 
 	[Test]
+	public async Task NumbersARepeatedHeadingsAnchor()
+	{
+		var page = MarkdownPage.Parse("u", "docs", "x", "## Notes\nOne.\n\n## Notes\nTwo.\n\n## Notes\nThree.\n");
+
+		await Assert.That(page.Sections.Select(s => s.Anchor).ToList())
+			.IsEquivalentTo(["notes", "notes-1", "notes-2"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+	}
+
+	[Test]
+	public async Task CountsTheTitleAndDeeperHeadingsWhenNumberingAnchors()
+	{
+		var page = MarkdownPage.Parse("u", "docs", "x", "# Notes\n\n## Notes\nOne.\n\n#### Notes\nDeep.\n\n## Notes\nTwo.\n");
+
+		await Assert.That(page.Sections.Select(s => s.Anchor).ToList())
+			.IsEquivalentTo(["notes-1", "notes-3"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+	}
+
+	[Test]
+	public async Task NamesAChangelogSectionAfterItsVersion()
+	{
+		const string changelog = "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- New.\n\n## [1.0.3] - 2026-11-18\n\nIntro.\n\n### Added\n\n- Old.\n";
+		var page = MarkdownPage.Parse("u", "changelog", "x", changelog, nestSubheadings: true);
+
+		await Assert.That(page.Sections.Select(s => s.Heading).ToList()).IsEquivalentTo(
+			["[Unreleased]", "[Unreleased] › Added", "[1.0.3] - 2026-11-18", "[1.0.3] - 2026-11-18 › Added"],
+			TUnit.Assertions.Enums.CollectionOrdering.Matching);
+		await Assert.That(page.Sections.Select(s => s.Anchor).ToList()).IsEquivalentTo(
+			["unreleased", "added", "103---2026-11-18", "added-1"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+	}
+
+	[Test]
+	public async Task LeavesSubheadingsAloneUnlessAsked()
+	{
+		var page = MarkdownPage.Parse("u", "docs", "x", "## Setup\n\n### Linux\n\nApt.\n");
+
+		await Assert.That(page.Sections[^1].Heading).IsEqualTo("Linux");
+	}
+
+	[Test]
+	public async Task NamesTheDocsChangelogSectionsAfterTheirVersion()
+	{
+		var checkout = Directory.CreateTempSubdirectory("sharpie-docs-");
+		try
+		{
+			var reference = Directory.CreateDirectory(Path.Combine(checkout.FullName, "src/content/docs/reference"));
+			File.WriteAllText(Path.Combine(reference.FullName, "changelog.md"),
+				"---\ntitle: \"Changelog\"\n---\n\n## [Unreleased]\n\n### Fixed\n\n- A bug.\n");
+			File.WriteAllText(Path.Combine(reference.FullName, "features.md"), "---\ntitle: \"Features\"\n---\n\n## Setup\n\n### Linux\n\nApt.\n");
+			var docs = CorpusSource.Public.Single(s => s.Name == "docs");
+
+			var pages = CorpusReader.Read(docs, checkout.FullName).ToDictionary(p => p.Title);
+
+			await Assert.That(pages["Changelog"].Url).IsEqualTo("https://sharpmush.com/reference/changelog/");
+			await Assert.That(pages["Changelog"].Sections[^1].Heading).IsEqualTo("[Unreleased] › Fixed");
+			await Assert.That(pages["Features"].Sections[^1].Heading).IsEqualTo("Linux");
+		}
+		finally
+		{
+			checkout.Delete(recursive: true);
+		}
+	}
+
+	[Test]
 	public async Task EscapesGitHubPaths() =>
 		await Assert.That(CorpusSource.GitHubUrl("SharpMUSH.Guide", "Guides/Getting Started.md"))
 			.IsEqualTo("https://github.com/SharpMUSH/SharpMUSH.Guide/blob/main/Guides/Getting%20Started.md");

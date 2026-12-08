@@ -1,6 +1,10 @@
 namespace Sharpie.Core.Corpus;
 
 /// <summary>A public repository Sharpie reads, and how its files map to addresses a reader can open.</summary>
+/// <param name="NestsSubheadings">
+/// The pages whose third-level sections are named after their second-level one too, such as the changelog's
+/// "[1.0.3] - 2026-11-18 › Added".
+/// </param>
 public sealed record CorpusSource(
 	string Name,
 	string Repository,
@@ -8,7 +12,8 @@ public sealed record CorpusSource(
 	string Root,
 	Func<string, bool> Includes,
 	Func<string, string> UrlFor,
-	Func<string, bool>? IsHelpTopic = null)
+	Func<string, bool>? IsHelpTopic = null,
+	Func<string, bool>? NestsSubheadings = null)
 {
 	/// <summary>Every public source Sharpie answers from.</summary>
 	public static IReadOnlyList<CorpusSource> Public { get; } =
@@ -16,7 +21,8 @@ public sealed record CorpusSource(
 		new("docs", "https://github.com/SharpMUSH/SharpMUSH.Docs.git", "main", "src/content/docs",
 			path => path.EndsWith(".md", StringComparison.Ordinal) || path.EndsWith(".mdx", StringComparison.Ordinal),
 			DocsUrl,
-			path => path.StartsWith("reference/sharpmush-help/", StringComparison.Ordinal)),
+			path => path.StartsWith("reference/sharpmush-help/", StringComparison.Ordinal),
+			path => path == "reference/changelog.md"),
 		new("guide", "https://github.com/SharpMUSH/SharpMUSH.Guide.git", "main", "",
 			path => path.EndsWith(".md", StringComparison.Ordinal)
 				&& (path.StartsWith("Guides/", StringComparison.Ordinal)

@@ -27,7 +27,7 @@ public static class CorpusReader
 			}
 
 			var page = MarkdownPage.Parse(source.UrlFor(relative), source.Name, fallbackTitle, File.ReadAllText(file),
-				source.IsHelpTopic?.Invoke(relative) ?? false);
+				source.IsHelpTopic?.Invoke(relative) ?? false, source.NestsSubheadings?.Invoke(relative) ?? false);
 			if (page.Sections.Count > 0)
 			{
 				yield return page;
