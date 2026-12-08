@@ -14,7 +14,7 @@
 
 ---
 
-Sharpie answers SharpMUSH questions in Discord. They read only the public documentation: the sharpmush.com docs (including the in-game help), SharpMUSH.Guide, the SharpMUSH.Packages READMEs and the SharpMUSH changelog. Every answer ends with the pages they used and the in-game `help` topic. When the docs do not cover a question, Sharpie tags the post and pings the Helper role instead of guessing.
+Sharpie answers SharpMUSH questions in Discord. They read only the public documentation: the sharpmush.com docs (including the in-game help and the changelog), SharpMUSH.Guide and the SharpMUSH.Packages READMEs. Every answer ends with the pages they used and the in-game `help` topic. When the docs do not cover a question, Sharpie tags the post and pings the Helper role instead of guessing.
 
 ## How it works
 

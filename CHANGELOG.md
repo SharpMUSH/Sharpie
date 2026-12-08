@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Sharpie reads the SharpMUSH changelog, so they can say what a release changed and which version brought a feature, and that what sits under Unreleased is in no release yet. Only `CHANGELOG.md` is checked out of the SharpMUSH repository. Each section under a version is named for it, as "[1.0.3] - 2026-11-18 › Added", and a heading that comes again on a page links to its own place (`#added-1`), as GitHub and the docs site number them.
+- Sharpie reads the SharpMUSH changelog from its page on sharpmush.com, so they can say what a release changed and which version brought a feature, and that what sits under Unreleased is in no release yet. Each section under a version is named for it, as "[1.0.3] - 2026-11-18 › Added", and a heading that comes again on a page links to its own place (`#added-1`), as GitHub and the docs site number them.
 - A mention of Sharpie outside the help forum is answered in that channel, with their take on its recent talk, instead of opening a post. Only `/ask` opens a post.
 - The per-member limits are 20 questions an hour and 100 a day, up from 5 and 20.
 - `@help <topic>` in any channel, or `/help`, answers there with the in-game help entry and a **Here:** line on how it applies to the channel's recent talk.

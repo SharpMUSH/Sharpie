@@ -142,21 +142,22 @@ public class MarkdownPageTests
 	}
 
 	[Test]
-	public async Task ReadsOnlyTheChangelogFromTheSharpMUSHRepository()
+	public async Task NamesTheDocsChangelogSectionsAfterTheirVersion()
 	{
-		var checkout = Directory.CreateTempSubdirectory("sharpie-changelog-");
+		var checkout = Directory.CreateTempSubdirectory("sharpie-docs-");
 		try
 		{
-			File.WriteAllText(Path.Combine(checkout.FullName, "CHANGELOG.md"), "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- A bug.\n");
-			File.WriteAllText(Path.Combine(checkout.FullName, "README.md"), "# SharpMUSH\n\nNot read.\n");
-			var source = CorpusSource.Public.Single(s => s.Name == "changelog");
+			var reference = Directory.CreateDirectory(Path.Combine(checkout.FullName, "src/content/docs/reference"));
+			File.WriteAllText(Path.Combine(reference.FullName, "changelog.md"),
+				"---\ntitle: \"Changelog\"\n---\n\n## [Unreleased]\n\n### Fixed\n\n- A bug.\n");
+			File.WriteAllText(Path.Combine(reference.FullName, "features.md"), "---\ntitle: \"Features\"\n---\n\n## Setup\n\n### Linux\n\nApt.\n");
+			var docs = CorpusSource.Public.Single(s => s.Name == "docs");
 
-			var pages = CorpusReader.Read(source, checkout.FullName).ToList();
+			var pages = CorpusReader.Read(docs, checkout.FullName).ToDictionary(p => p.Title);
 
-			await Assert.That(pages.Count).IsEqualTo(1);
-			await Assert.That(pages[0].Url).IsEqualTo("https://github.com/SharpMUSH/SharpMUSH/blob/main/CHANGELOG.md");
-			await Assert.That(pages[0].Title).IsEqualTo("Changelog");
-			await Assert.That(pages[0].Sections[^1].Heading).IsEqualTo("[Unreleased] › Fixed");
+			await Assert.That(pages["Changelog"].Url).IsEqualTo("https://sharpmush.com/reference/changelog/");
+			await Assert.That(pages["Changelog"].Sections[^1].Heading).IsEqualTo("[Unreleased] › Fixed");
+			await Assert.That(pages["Features"].Sections[^1].Heading).IsEqualTo("Linux");
 		}
 		finally
 		{

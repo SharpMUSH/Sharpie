@@ -76,22 +76,12 @@ public sealed class IndexService(IOptions<SharpieOptions> options, TimeProvider 
 			if (Directory.Exists(Path.Combine(checkout, ".git")))
 			{
 				await GitAsync(checkout, stopping, "fetch", "--depth", "1", "origin", source.Branch);
-				await SparseCheckoutAsync(source, checkout, stopping);
 				await GitAsync(checkout, stopping, "reset", "--hard", "FETCH_HEAD");
-			}
-			else if (source.SparsePaths is null)
-			{
-				Directory.CreateDirectory(sources);
-				await GitAsync(sources, stopping, "clone", "--depth", "1", "--branch", source.Branch, source.Repository, source.Name);
 			}
 			else
 			{
-				// A blobless clone with nothing checked out fetches only the files the sparse paths name.
 				Directory.CreateDirectory(sources);
-				await GitAsync(sources, stopping, "clone", "--depth", "1", "--filter=blob:none", "--no-checkout",
-					"--branch", source.Branch, source.Repository, source.Name);
-				await SparseCheckoutAsync(source, checkout, stopping);
-				await GitAsync(checkout, stopping, "checkout", source.Branch);
+				await GitAsync(sources, stopping, "clone", "--depth", "1", "--branch", source.Branch, source.Repository, source.Name);
 			}
 
 			pages.AddRange(CorpusReader.Read(source, checkout));
@@ -100,14 +90,6 @@ public sealed class IndexService(IOptions<SharpieOptions> options, TimeProvider 
 		DocsIndex.Build(Index.Path, pages);
 		map = null;
 		logger.LogInformation("Indexed {Pages} pages of the public docs", pages.Count);
-	}
-
-	private static async Task SparseCheckoutAsync(CorpusSource source, string checkout, CancellationToken stopping)
-	{
-		if (source.SparsePaths is { } paths)
-		{
-			await GitAsync(checkout, stopping, ["sparse-checkout", "set", "--no-cone", .. paths]);
-		}
 	}
 
 	private static async Task GitAsync(string directory, CancellationToken stopping, params string[] arguments)

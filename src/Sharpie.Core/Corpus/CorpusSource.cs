@@ -1,10 +1,10 @@
 namespace Sharpie.Core.Corpus;
 
 /// <summary>A public repository Sharpie reads, and how its files map to addresses a reader can open.</summary>
-/// <param name="SparsePaths">
-/// When set, the only files checked out, for a repository much larger than the pages Sharpie reads from it.
+/// <param name="NestsSubheadings">
+/// The pages whose third-level sections are named after their second-level one too, such as the changelog's
+/// "[1.0.3] - 2026-11-18 › Added".
 /// </param>
-/// <param name="NestSubheadings">Whether a third-level section is named after its second-level one too.</param>
 public sealed record CorpusSource(
 	string Name,
 	string Repository,
@@ -13,8 +13,7 @@ public sealed record CorpusSource(
 	Func<string, bool> Includes,
 	Func<string, string> UrlFor,
 	Func<string, bool>? IsHelpTopic = null,
-	IReadOnlyList<string>? SparsePaths = null,
-	bool NestSubheadings = false)
+	Func<string, bool>? NestsSubheadings = null)
 {
 	/// <summary>Every public source Sharpie answers from.</summary>
 	public static IReadOnlyList<CorpusSource> Public { get; } =
@@ -22,7 +21,8 @@ public sealed record CorpusSource(
 		new("docs", "https://github.com/SharpMUSH/SharpMUSH.Docs.git", "main", "src/content/docs",
 			path => path.EndsWith(".md", StringComparison.Ordinal) || path.EndsWith(".mdx", StringComparison.Ordinal),
 			DocsUrl,
-			path => path.StartsWith("reference/sharpmush-help/", StringComparison.Ordinal)),
+			path => path.StartsWith("reference/sharpmush-help/", StringComparison.Ordinal),
+			path => path == "reference/changelog.md"),
 		new("guide", "https://github.com/SharpMUSH/SharpMUSH.Guide.git", "main", "",
 			path => path.EndsWith(".md", StringComparison.Ordinal)
 				&& (path.StartsWith("Guides/", StringComparison.Ordinal)
@@ -33,11 +33,6 @@ public sealed record CorpusSource(
 		new("packages", "https://github.com/SharpMUSH/SharpMUSH.Packages.git", "main", "",
 			path => path.Count(c => c == '/') == 1 && path.EndsWith("/README.md", StringComparison.Ordinal),
 			path => GitHubUrl("SharpMUSH.Packages", path)),
-		new("changelog", "https://github.com/SharpMUSH/SharpMUSH.git", "main", "",
-			path => path == "CHANGELOG.md",
-			path => GitHubUrl("SharpMUSH", path),
-			SparsePaths: ["/CHANGELOG.md"],
-			NestSubheadings: true),
 	];
 
 	/// <summary>The sharpmush.com address of a file under the docs site's content folder.</summary>
