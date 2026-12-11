@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 using Sharpie.Core.Answering;
 using Sharpie.Core.Limits;
 using Sharpie.Core.Memory;
-using Sharpie.Core.Releases;
+using Sharpie.Core.Announcements;
 using Sharpie.Core.Replies;
 
 namespace Sharpie;

@@ -1,4 +1,4 @@
-using Sharpie.Core.Releases;
+using Sharpie.Core.Announcements;
 using Sharpie.Core.Replies;
 
 namespace Sharpie.Tests;
