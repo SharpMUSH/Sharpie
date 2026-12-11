@@ -80,6 +80,9 @@ public static partial class ReleaseNotes
 		return text.Length == 0 ? null : text;
 	}
 
+	/// <summary>The most characters one announcement message holds: Discord's limit, less a buffer of 100.</summary>
+	public const int MessageLimit = ReplyText.DiscordLimit - 100;
+
 	/// <summary>The top of the announcement: the version, how many entries each heading has, and the release's address.</summary>
 	public static string Heading(Release release, string section)
 	{
@@ -94,13 +97,14 @@ public static partial class ReleaseNotes
 	}
 
 	/// <summary>
-	/// The announcement, split at line breaks into messages that fit Discord, to post one after another in the
-	/// channel: the heading, then the whole section with its headings and formatting as the changelog has them.
+	/// The announcement, split at line breaks into messages of up to <see cref="MessageLimit"/> characters, to post one
+	/// after another in the channel: the heading, then the whole section with its headings and formatting as the
+	/// changelog has them.
 	/// </summary>
 	public static IReadOnlyList<string> Messages(Release release, string section)
 	{
 		var heading = Heading(release, section);
-		return ReplyText.Split(section.Length == 0 ? heading : $"{heading}\n\n{section}");
+		return ReplyText.Split(section.Length == 0 ? heading : $"{heading}\n\n{section}", MessageLimit);
 	}
 
 	/// <summary>

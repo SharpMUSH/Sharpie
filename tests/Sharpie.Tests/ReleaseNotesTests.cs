@@ -1,5 +1,4 @@
 using Sharpie.Core.Announcements;
-using Sharpie.Core.Replies;
 
 namespace Sharpie.Tests;
 
@@ -107,7 +106,8 @@ public class ReleaseNotesTests
 		var parts = ReleaseNotes.Messages(V120, section);
 
 		await Assert.That(parts.Count).IsGreaterThan(1);
-		await Assert.That(parts.All(part => part.Length <= ReplyText.DiscordLimit)).IsTrue();
+		await Assert.That(parts[0].Length).IsGreaterThan(ReleaseNotes.MessageLimit - 320);
+		await Assert.That(parts.All(part => part.Length <= ReleaseNotes.MessageLimit)).IsTrue();
 		await Assert.That(parts[0]).StartsWith("## SharpMUSH 1.2.0 is out\n");
 		await Assert.That(string.Join('\n', parts)).EndsWith(section);
 	}
