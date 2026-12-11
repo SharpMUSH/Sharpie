@@ -44,6 +44,16 @@ public sealed class SharpieOptions
 	/// <summary>Where the list of Helper notes is posted each week, for folding into the docs. 0 posts none.</summary>
 	public ulong NotesChannelId { get; set; }
 
+	/// <summary>
+	/// Where each SharpMUSH release is announced, with its whole changelog section in a thread under the
+	/// announcement. In an announcement channel the announcement is published to the servers that follow it.
+	/// 0 announces none.
+	/// </summary>
+	public ulong ReleaseChannelId { get; set; }
+
+	/// <summary>How often Sharpie looks for a new release while <see cref="ReleaseChannelId"/> is set.</summary>
+	public double ReleaseCheckMinutes { get; set; } = 10;
+
 	public int LogRetentionDays { get; set; } = 30;
 	public double IndexRefreshHours { get; set; } = 6;
 	public int MaxQuestionCharacters { get; set; } = 4000;

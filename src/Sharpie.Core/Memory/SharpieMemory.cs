@@ -169,6 +169,22 @@ public sealed class SharpieMemory
 	}
 
 	/// <summary>
+	/// The publication time of the last SharpMUSH release Sharpie announced, or null before the first look. Releases
+	/// published after it are announced.
+	/// </summary>
+	public DateTimeOffset? ReleasesAnnouncedThrough
+	{
+		get
+		{
+			using var connection = Open();
+			using var command = connection.CreateCommand();
+			command.CommandText = "SELECT value FROM settings WHERE name = 'releases_announced_through'";
+			return command.ExecuteScalar() is string value ? DateTimeOffset.Parse(value, CultureInfo.InvariantCulture) : null;
+		}
+		set => Execute("INSERT OR REPLACE INTO settings(name, value) VALUES ('releases_announced_through', $value)", ("$value", Stamp(value ?? time.GetUtcNow())));
+	}
+
+	/// <summary>
 	/// The notes in use, oldest first, each with the post it came from: what the docs are missing.
 	/// <paramref name="command"/> is the slash command that retires one.
 	/// </summary>
