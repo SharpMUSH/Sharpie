@@ -64,16 +64,31 @@ public class ReleaseNotesTests
 	}
 
 	[Test]
-	public async Task TheAnnouncementCountsEachHeading()
+	public async Task TheAnnouncementOpensWithTheHeadingThenTheWholeSection()
 	{
-		var text = ReleaseNotes.Announcement(V120, ReleaseNotes.Section(Changelog, "1.2.0")!);
+		var messages = ReleaseNotes.Messages(V120, ReleaseNotes.Section(Changelog, "1.2.0")!);
 
-		await Assert.That(text).IsEqualTo("""
+		await Assert.That(messages.Count).IsEqualTo(1);
+		await Assert.That(messages[0]).IsEqualTo("""
 			## SharpMUSH 1.2.0 is out
 			2 added, 1 fixed
 			Release notes: https://github.com/SharpMUSH/SharpMUSH/releases/tag/v1.2.0
+
+			### Added
+
+			- The sort type `keep` leaves a list in its own order.
+			- Lore, the bundled `lore` package.
+
+			### Fixed
+
+			- Closing a character's sheet no longer crashes the page.
 			""".TrimEnd());
 	}
+
+	[Test]
+	public async Task AReleaseWithNoSectionIsAnnouncedWithItsHeadingAlone() =>
+		await Assert.That(string.Join("|", ReleaseNotes.Messages(V120, ""))).IsEqualTo(
+			"## SharpMUSH 1.2.0 is out\nRelease notes: https://github.com/SharpMUSH/SharpMUSH/releases/tag/v1.2.0");
 
 	[Test]
 	public async Task AHeadingThatComesTwiceIsCountedOnce()
@@ -89,11 +104,12 @@ public class ReleaseNotesTests
 		var entries = string.Join('\n', Enumerable.Range(1, 60).Select(n => $"- Entry {n} " + new string('x', 300)));
 		var section = $"### Added\n\n{entries}";
 
-		var parts = ReleaseNotes.Notes(section);
+		var parts = ReleaseNotes.Messages(V120, section);
 
 		await Assert.That(parts.Count).IsGreaterThan(1);
 		await Assert.That(parts.All(part => part.Length <= ReplyText.DiscordLimit)).IsTrue();
-		await Assert.That(string.Join('\n', parts)).IsEqualTo(section);
+		await Assert.That(parts[0]).StartsWith("## SharpMUSH 1.2.0 is out\n");
+		await Assert.That(string.Join('\n', parts)).EndsWith(section);
 	}
 
 	[Test]
@@ -131,8 +147,4 @@ public class ReleaseNotesTests
 		await Assert.That(releases[0]).IsEqualTo(V120);
 		await Assert.That(releases[1].PublishedAt.HasValue).IsFalse();
 	}
-
-	[Test]
-	public async Task TheThreadIsNamedForTheVersion() =>
-		await Assert.That(ReleaseNotes.ThreadName(V120)).IsEqualTo("SharpMUSH 1.2.0 release notes");
 }

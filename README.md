@@ -24,7 +24,7 @@ Sharpie answers SharpMUSH questions in Discord. They read only the public docume
 - Ask Sharpie to correct something in their answer and they edit it in place, then reply "Edited my answer" with a link and a line on what changed.
 - Once a Helper replies in a post, Sharpie stays out of it unless mentioned.
 - `@help <topic>` in any channel, or `/help topic:<topic>`, gets the in-game help entry answered right there, followed by a **Here:** line on how it applies to what the channel was just talking about (its last 30 messages, when Sharpie may read the history). A bare `@help` reads the `help` topic, as in the game. It counts against the same limits as a question, hands nothing to the Helpers and keeps no member facts. The log keeps the call and the answer, not the channel's talk. Discord suggests the Helper role while `@help` is typed; keep typing past the suggestion rather than pressing Tab or Enter on it.
-- With a release channel set, each SharpMUSH release is announced there once its Docker images are on Docker Hub: one message with the version, how many entries each changelog heading has and the release link, and the release's whole changelog section in a thread under it, split into as many messages as it takes. In an announcement channel the message is also published to the servers that follow it; the thread stays on this server.
+- With a release channel set, each SharpMUSH release is announced there once its Docker images are on Docker Hub: the version, how many entries each changelog heading has and the release link, then the release's whole changelog section with its headings and formatting, as consecutive messages in that channel, split at line breaks into as many as it takes. In an announcement channel each message is also published to the servers that follow it.
 - Limits: 20 questions an hour and 100 a day per member, counting `@help`, `/help` and mentions, raised automatically when answers cost less than planned (see below), and $15 a day and $150 a month of API spend. Past the spend limit Sharpie hands every new post to the Helpers.
 - Questions and answers are kept 30 days for review, then deleted. Spend totals are kept a year.
 
@@ -81,7 +81,7 @@ Whatever that saves goes back to members. Each question asked, Sharpie divides t
 
    They open no ports. They dial out to Discord, the Claude API and GitHub (to fetch the docs, refreshed every 6 hours). With a release channel set, they also read SharpMUSH's releases from GitHub's API every 10 minutes, and Docker Hub to see that a release's images are out.
 
-   To announce releases, set `Sharpie__ReleaseChannelId`. The first look after that only notes the newest release, so no past release is posted. Discord publishes at most 10 messages an hour from one announcement channel; Sharpie publishes one per release, and if Discord refuses, the log says so and a moderator can press Publish.
+   To announce releases, set `Sharpie__ReleaseChannelId`. The first look after that only notes the newest release, so no past release is posted. Discord publishes at most 10 messages an hour from one announcement channel, and a long release can take more. Once Discord refuses, Sharpie still posts the rest in the channel but stops publishing them, and the log says which part it stopped at, so a moderator can press Publish on the rest later.
 
 The ids come from Discord with Developer Mode on: right-click the server, the forum or the role and choose Copy ID.
 

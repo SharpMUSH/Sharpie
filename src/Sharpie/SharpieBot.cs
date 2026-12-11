@@ -951,8 +951,9 @@ public sealed class SharpieBot(
 
 	/// <summary>
 	/// Announces each engine release published since the last one announced, oldest first, once its images are on
-	/// Docker Hub: a short message in the release channel, published to following servers when it is an
-	/// announcement channel, and the release's whole changelog section in a thread under it.
+	/// Docker Hub: the version, the entry counts and the release link, then the release's whole changelog section,
+	/// as consecutive messages in the release channel. In an announcement channel each is published to the servers
+	/// that follow it, while Discord allows.
 	/// </summary>
 	private async Task AnnounceReleasesAsync(CancellationToken stoppingToken)
 	{
@@ -979,39 +980,40 @@ public sealed class SharpieBot(
 			}
 
 			var changelog = await ReleaseFeed.GetStringAsync(ReleaseNotes.ChangelogUrl(release), stoppingToken);
-			var section = ReleaseNotes.Section(changelog, release.Version) ?? "";
-			var announcement = await channel.SendMessageAsync(ReleaseNotes.Announcement(release, section), allowedMentions: AllowedMentions.None);
-			// Marked before the thread, so a failure from here on never posts the announcement twice.
-			memory.ReleasesAnnouncedThrough = release.PublishedAt;
-
-			if (channel is INewsChannel)
+			var section = ReleaseNotes.Section(changelog, release.Version);
+			if (section is null)
 			{
-				try
+				logger.LogWarning("CHANGELOG.md at {Tag} has no section for it; announcing it without notes", release.Tag);
+			}
+
+			var messages = ReleaseNotes.Messages(release, section ?? "");
+			var publishing = channel is INewsChannel;
+			for (var i = 0; i < messages.Count; i++)
+			{
+				var message = await channel.SendMessageAsync(messages[i], allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
+				if (i == 0)
 				{
-					await announcement.CrosspostAsync();
+					// Marked once the first message is up, so a failure from here on never posts the release twice.
+					memory.ReleasesAnnouncedThrough = release.PublishedAt;
 				}
-				catch (Exception e) when (e is not OperationCanceledException)
+
+				if (publishing)
 				{
-					// Discord publishes at most 10 messages an hour from one channel.
-					logger.LogWarning(e, "Publishing the SharpMUSH {Version} announcement to following servers failed; press Publish on it in Discord", release.Version);
+					try
+					{
+						await message.CrosspostAsync();
+					}
+					catch (Exception e) when (e is not OperationCanceledException)
+					{
+						// Discord publishes at most 10 messages an hour from one channel. The rest still go in the
+						// channel; following servers miss them unless a moderator presses Publish.
+						logger.LogWarning(e, "Publishing part {Part} of {Parts} of the SharpMUSH {Version} announcement failed; the rest are posted but not published", i + 1, messages.Count, release.Version);
+						publishing = false;
+					}
 				}
 			}
 
-			var notes = ReleaseNotes.Notes(section);
-			if (notes.Count == 0)
-			{
-				logger.LogWarning("CHANGELOG.md at {Tag} has no section for it; announced it without notes", release.Tag);
-				continue;
-			}
-
-			var thread = await channel.CreateThreadAsync(ReleaseNotes.ThreadName(release),
-				channel is INewsChannel ? ThreadType.NewsThread : ThreadType.PublicThread, message: announcement);
-			foreach (var part in notes)
-			{
-				await thread.SendMessageAsync(part, allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
-			}
-
-			logger.LogInformation("Announced SharpMUSH {Version} with its notes in {Parts} messages", release.Version, notes.Count);
+			logger.LogInformation("Announced SharpMUSH {Version} in {Parts} messages", release.Version, messages.Count);
 		}
 	}
 
