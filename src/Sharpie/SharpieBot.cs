@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using Discord;
 using Discord.WebSocket;
@@ -6,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Sharpie.Core.Answering;
 using Sharpie.Core.Limits;
 using Sharpie.Core.Memory;
+using Sharpie.Core.Announcements;
 using Sharpie.Core.Replies;
 
 namespace Sharpie;
@@ -45,6 +48,13 @@ public sealed class SharpieBot(
 	public const int MaxOpenedQuestionCharacters = 1800;
 
 	private static readonly HttpClient Attachments = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+	/// <summary>Reads SharpMUSH's releases, their changelogs and their images. GitHub's API refuses a request with no User-Agent.</summary>
+	private static readonly HttpClient ReleaseFeed = new()
+	{
+		Timeout = TimeSpan.FromSeconds(30),
+		DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("Sharpie", "1.0") } },
+	};
 
 	private readonly SharpieOptions options = settings.Value;
 	private readonly SemaphoreSlim working = new(settings.Value.Concurrency);
@@ -91,6 +101,7 @@ public sealed class SharpieBot(
 		await index.Ready.WaitAsync(stoppingToken);
 		await client.LoginAsync(TokenType.Bot, Secrets.Required("DISCORD_TOKEN"));
 		await client.StartAsync();
+		_ = Task.Run(() => WatchReleasesAsync(stoppingToken), stoppingToken);
 
 		using var purge = new PeriodicTimer(TimeSpan.FromHours(6), time);
 		do
@@ -907,6 +918,115 @@ public sealed class SharpieBot(
 		}
 
 		memory.NotesListedAt = time.GetUtcNow();
+	}
+
+	/// <summary>Looks for a new SharpMUSH release every few minutes while a release channel is set.</summary>
+	private async Task WatchReleasesAsync(CancellationToken stoppingToken)
+	{
+		if (options.ReleaseChannelId == 0)
+		{
+			return;
+		}
+
+		try
+		{
+			using var timer = new PeriodicTimer(TimeSpan.FromMinutes(options.ReleaseCheckMinutes), time);
+			do
+			{
+				try
+				{
+					await AnnounceReleasesAsync(stoppingToken);
+				}
+				catch (Exception e) when (e is not OperationCanceledException)
+				{
+					logger.LogError(e, "Announcing SharpMUSH releases failed; Sharpie tries again at the next look");
+				}
+			}
+			while (await timer.WaitForNextTickAsync(stoppingToken));
+		}
+		catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+		{
+		}
+	}
+
+	/// <summary>
+	/// Announces each engine release published since the last one announced, oldest first, once its images are on
+	/// Docker Hub: the version, the entry counts and the release link, then the release's whole changelog section,
+	/// as consecutive messages in the release channel. In an announcement channel each is published to the servers
+	/// that follow it, while Discord allows.
+	/// </summary>
+	private async Task AnnounceReleasesAsync(CancellationToken stoppingToken)
+	{
+		var releases = ReleaseNotes.Parse(await ReleaseFeed.GetStringAsync(ReleaseNotes.ReleasesApi, stoppingToken));
+		if (memory.ReleasesAnnouncedThrough is not { } through)
+		{
+			// The first look only notes where the releases stand, so turning this on posts no past release.
+			memory.ReleasesAnnouncedThrough = releases.Max(release => release.PublishedAt) ?? time.GetUtcNow();
+			return;
+		}
+
+		foreach (var release in ReleaseNotes.ToAnnounce(releases, through))
+		{
+			if (!await ImagePublishedAsync(release, stoppingToken))
+			{
+				logger.LogInformation("SharpMUSH {Version} is released but its images are not on Docker Hub yet; announcing it once they are", release.Version);
+				return;
+			}
+
+			if (await client.GetChannelAsync(options.ReleaseChannelId) is not ITextChannel channel)
+			{
+				logger.LogWarning("Sharpie can't post release announcements in channel {Channel}; check Sharpie__ReleaseChannelId", options.ReleaseChannelId);
+				return;
+			}
+
+			var changelog = await ReleaseFeed.GetStringAsync(ReleaseNotes.ChangelogUrl(release), stoppingToken);
+			var section = ReleaseNotes.Section(changelog, release.Version);
+			if (section is null)
+			{
+				logger.LogWarning("CHANGELOG.md at {Tag} has no section for it; announcing it without notes", release.Tag);
+			}
+
+			var messages = ReleaseNotes.Messages(release, section ?? "");
+			var publishing = channel is INewsChannel;
+			for (var i = 0; i < messages.Count; i++)
+			{
+				var message = await channel.SendMessageAsync(messages[i], allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
+				if (i == 0)
+				{
+					// Marked once the first message is up, so a failure from here on never posts the release twice.
+					memory.ReleasesAnnouncedThrough = release.PublishedAt;
+				}
+
+				if (publishing)
+				{
+					try
+					{
+						await message.CrosspostAsync();
+					}
+					catch (Exception e) when (e is not OperationCanceledException)
+					{
+						// Discord publishes at most 10 messages an hour from one channel. The rest still go in the
+						// channel; following servers miss them unless a moderator presses Publish.
+						logger.LogWarning(e, "Publishing part {Part} of {Parts} of the SharpMUSH {Version} announcement failed; the rest are posted but not published", i + 1, messages.Count, release.Version);
+						publishing = false;
+					}
+				}
+			}
+
+			logger.LogInformation("Announced SharpMUSH {Version} in {Parts} messages", release.Version, messages.Count);
+		}
+	}
+
+	private static async Task<bool> ImagePublishedAsync(Release release, CancellationToken stoppingToken)
+	{
+		using var response = await ReleaseFeed.GetAsync(ReleaseNotes.ImageUrl(release), stoppingToken);
+		if (response.StatusCode == HttpStatusCode.NotFound)
+		{
+			return false;
+		}
+
+		response.EnsureSuccessStatusCode();
+		return true;
 	}
 
 	private static string Cut(string text, int limit) => text.Length <= limit ? text : text[..(limit - 1)] + "…";

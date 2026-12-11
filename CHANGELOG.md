@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- With `Sharpie__ReleaseChannelId` set, Sharpie announces each SharpMUSH release once its Docker images are out: the version, the number of entries under each changelog heading and the release link, then the release's whole changelog section, as consecutive messages in the channel, split to fit Discord and published to following servers in an announcement channel while Discord allows. Prereleases and plugin or template releases are not announced, and the first look posts no past release.
 - Sharpie reads the SharpMUSH changelog from its page on sharpmush.com, so they can say what a release changed and which version brought a feature, and that what sits under Unreleased is in no release yet. Each section under a version is named for it, as "[1.0.3] - 2026-11-18 › Added", and a heading that comes again on a page links to its own place (`#added-1`), as GitHub and the docs site number them.
 - A mention of Sharpie outside the help forum is answered in that channel, with their take on its recent talk, instead of opening a post. Only `/ask` opens a post.
 - The per-member limits are 20 questions an hour and 100 a day, up from 5 and 20.

@@ -12,6 +12,7 @@ builder.Services.AddOptions<SharpieOptions>()
 	.Validate(o => o.QuestionsPerHour >= 1 && o.QuestionsPerDay >= 1, "Sharpie__QuestionsPerHour and Sharpie__QuestionsPerDay must be at least 1.")
 	.Validate(o => o.MaxAttachmentBytes >= 1 && o.MaxQuestionCharacters >= 1, "Sharpie__MaxAttachmentBytes and Sharpie__MaxQuestionCharacters must be at least 1.")
 	.Validate(o => o.IndexRefreshHours > 0, "Sharpie__IndexRefreshHours must be above 0.")
+	.Validate(o => o.ReleaseCheckMinutes >= 1, "Sharpie__ReleaseCheckMinutes must be at least 1.")
 	.Validate(o => ModelPrices.Known.ContainsKey(o.Model), $"Sharpie__Model must be one of: {string.Join(", ", ModelPrices.Known.Keys)}.")
 	.ValidateOnStart();
 builder.Services.AddSingleton(TimeProvider.System);
