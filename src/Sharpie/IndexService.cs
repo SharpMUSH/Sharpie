@@ -59,7 +59,7 @@ public sealed class IndexService(IOptions<SharpieOptions> options, TimeProvider 
 			ready.TrySetResult();
 			return true;
 		}
-		catch (Exception e) when (e is not OperationCanceledException)
+		catch (Exception e) when (!stopping.IsCancellationRequested)
 		{
 			logger.LogError(e, "Refreshing the docs index failed; keeping the previous index");
 			return false;

@@ -47,7 +47,7 @@ public sealed class CacheKeeper(
 				logger.LogWarning(e, "Claude refused the keep-warm request; Sharpie stops keeping the cache warm until restarted");
 				return;
 			}
-			catch (Exception e) when (e is not OperationCanceledException)
+			catch (Exception e) when (!stopping.IsCancellationRequested)
 			{
 				// The failed request still started the clock, so this waits another 55 minutes before trying again.
 				logger.LogWarning(e, "Keeping the cache warm failed");

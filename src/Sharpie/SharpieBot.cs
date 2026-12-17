@@ -5,6 +5,7 @@ using System.Text;
 using Discord;
 using Discord.WebSocket;
 using Microsoft.Extensions.Options;
+using Sharpie.Core;
 using Sharpie.Core.Answering;
 using Sharpie.Core.Limits;
 using Sharpie.Core.Memory;
@@ -112,7 +113,7 @@ public sealed class SharpieBot(
 			{
 				await PostWeeklyNotesAsync();
 			}
-			catch (Exception e) when (e is not OperationCanceledException)
+			catch (Exception e) when (!stopping.IsCancellationRequested)
 			{
 				logger.LogError(e, "Posting the weekly notes list failed");
 			}
@@ -135,7 +136,7 @@ public sealed class SharpieBot(
 			{
 				await handler();
 			}
-			catch (Exception e) when (e is not OperationCanceledException)
+			catch (Exception e) when (!stopping.IsCancellationRequested)
 			{
 				logger.LogError(e, "A Discord event handler failed");
 			}
@@ -427,7 +428,7 @@ public sealed class SharpieBot(
 					}
 				}, log.RecordSpend, stopping);
 			}
-			catch (Exception e) when (e is not OperationCanceledException)
+			catch (Exception e) when (!stopping.IsCancellationRequested)
 			{
 				logger.LogError(e, "Answering in post {Thread} failed", thread.Id);
 				await ClearWorkingAsync(guild, trigger);
@@ -590,7 +591,7 @@ public sealed class SharpieBot(
 					}
 				}, log.RecordSpend, stopping);
 			}
-			catch (Exception e) when (e is not OperationCanceledException)
+			catch (Exception e) when (!stopping.IsCancellationRequested)
 			{
 				logger.LogError(e, "Answering {Ask} in channel {Channel} failed", ask.Logged, channel.Id);
 				await ClearWorkingAsync(guild, trigger);
@@ -928,25 +929,12 @@ public sealed class SharpieBot(
 			return;
 		}
 
-		try
-		{
-			using var timer = new PeriodicTimer(TimeSpan.FromMinutes(options.ReleaseCheckMinutes), time);
-			do
-			{
-				try
-				{
-					await AnnounceReleasesAsync(stoppingToken);
-				}
-				catch (Exception e) when (e is not OperationCanceledException)
-				{
-					logger.LogError(e, "Announcing SharpMUSH releases failed; Sharpie tries again at the next look");
-				}
-			}
-			while (await timer.WaitForNextTickAsync(stoppingToken));
-		}
-		catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-		{
-		}
+		using var timer = new PeriodicTimer(TimeSpan.FromMinutes(options.ReleaseCheckMinutes), time);
+		await Repeating.RunAsync(
+			AnnounceReleasesAsync,
+			timer.WaitForNextTickAsync,
+			e => logger.LogError(e, "Announcing SharpMUSH releases failed; Sharpie tries again at the next look"),
+			stoppingToken);
 	}
 
 	/// <summary>
@@ -1003,7 +991,7 @@ public sealed class SharpieBot(
 					{
 						await message.CrosspostAsync();
 					}
-					catch (Exception e) when (e is not OperationCanceledException)
+					catch (Exception e) when (!stoppingToken.IsCancellationRequested)
 					{
 						// Discord publishes at most 10 messages an hour from one channel. The rest still go in the
 						// channel; following servers miss them unless a moderator presses Publish.

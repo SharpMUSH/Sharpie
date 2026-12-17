@@ -168,7 +168,7 @@ public sealed class Answerer(AnthropicClient client, DocsTools tools, AnswererOp
 						cost += rewriteCost;
 						reply = rewritten ?? reply;
 					}
-					catch (Exception e) when (e is not OperationCanceledException)
+					catch (Exception) when (!cancellation.IsCancellationRequested)
 					{
 						// The rewrite is optional: a failed request keeps the finished reply.
 					}
