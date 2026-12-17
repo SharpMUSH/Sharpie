@@ -28,7 +28,7 @@ public static class Repeating
 					failed(e);
 				}
 			}
-			while (await nextTick(stopping));
+			while (!stopping.IsCancellationRequested && await nextTick(stopping));
 		}
 		catch (OperationCanceledException) when (stopping.IsCancellationRequested)
 		{

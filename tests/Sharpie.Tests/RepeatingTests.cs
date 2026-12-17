@@ -85,4 +85,24 @@ public class RepeatingTests
 
 		await Assert.That(runs).IsEqualTo(1);
 	}
+
+	[Test]
+	public async Task WorkThatStopsTheServiceRunsNoMore()
+	{
+		using var stopping = new CancellationTokenSource();
+		var runs = 0;
+
+		await Repeating.RunAsync(
+			_ =>
+			{
+				runs++;
+				stopping.Cancel();
+				return Task.CompletedTask;
+			},
+			Ticks(5),
+			_ => { },
+			stopping.Token);
+
+		await Assert.That(runs).IsEqualTo(1);
+	}
 }
