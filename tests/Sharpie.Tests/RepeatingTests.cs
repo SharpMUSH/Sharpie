@@ -105,4 +105,45 @@ public class RepeatingTests
 
 		await Assert.That(runs).IsEqualTo(1);
 	}
+
+	[Test]
+	public async Task NothingRunsOnceTheServiceHasStopped()
+	{
+		var runs = 0;
+
+		await Repeating.RunAsync(
+			_ =>
+			{
+				runs++;
+				return Task.CompletedTask;
+			},
+			Ticks(5),
+			_ => { },
+			new CancellationToken(canceled: true));
+
+		await Assert.That(runs).IsEqualTo(0);
+	}
+
+	[Test]
+	public async Task StoppingDuringATickThatStillFiresRunsNoMore()
+	{
+		using var stopping = new CancellationTokenSource();
+		var runs = 0;
+
+		await Repeating.RunAsync(
+			_ =>
+			{
+				runs++;
+				return Task.CompletedTask;
+			},
+			_ =>
+			{
+				stopping.Cancel();
+				return ValueTask.FromResult(true);
+			},
+			_ => { },
+			stopping.Token);
+
+		await Assert.That(runs).IsEqualTo(1);
+	}
 }

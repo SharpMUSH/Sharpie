@@ -17,7 +17,7 @@ public static class Repeating
 	{
 		try
 		{
-			do
+			while (!stopping.IsCancellationRequested)
 			{
 				try
 				{
@@ -27,8 +27,12 @@ public static class Repeating
 				{
 					failed(e);
 				}
+
+				if (stopping.IsCancellationRequested || !await nextTick(stopping))
+				{
+					return;
+				}
 			}
-			while (!stopping.IsCancellationRequested && await nextTick(stopping));
 		}
 		catch (OperationCanceledException) when (stopping.IsCancellationRequested)
 		{
