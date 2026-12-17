@@ -45,11 +45,17 @@ public sealed class SharpieOptions
 	public ulong NotesChannelId { get; set; }
 
 	/// <summary>
-	/// Where each SharpMUSH release is announced, with its whole changelog section in a thread under the
-	/// announcement. In an announcement channel the announcement is published to the servers that follow it.
-	/// 0 announces none.
+	/// Where each SharpMUSH release is announced, with its whole changelog section, over as many messages as it
+	/// takes. In an announcement channel each message is published to the servers that follow it. 0 announces none.
 	/// </summary>
 	public ulong ReleaseChannelId { get; set; }
+
+	/// <summary>
+	/// A role the first message of each release announcement pings. 0 pings nobody. The role must be mentionable,
+	/// or Sharpie needs Mention @everyone, @here and All Roles in the release channel; otherwise Discord drops the
+	/// ping without an error.
+	/// </summary>
+	public ulong ReleaseRoleId { get; set; }
 
 	/// <summary>How often Sharpie looks for a new release while <see cref="ReleaseChannelId"/> is set.</summary>
 	public double ReleaseCheckMinutes { get; set; } = 10;

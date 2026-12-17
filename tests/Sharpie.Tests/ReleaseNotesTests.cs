@@ -90,6 +90,35 @@ public class ReleaseNotesTests
 			"## SharpMUSH 1.2.0 is out\nRelease notes: https://github.com/SharpMUSH/SharpMUSH/releases/tag/v1.2.0");
 
 	[Test]
+	public async Task WithARoleTheFirstMessageOpensWithItsPing()
+	{
+		var messages = ReleaseNotes.Messages(V120, ReleaseNotes.Section(Changelog, "1.2.0")!, roleId: 123456789012345678);
+
+		await Assert.That(messages[0]).StartsWith("<@&123456789012345678>\n## SharpMUSH 1.2.0 is out\n");
+		await Assert.That(messages[0][(messages[0].IndexOf('\n') + 1)..])
+			.IsEqualTo(ReleaseNotes.Messages(V120, ReleaseNotes.Section(Changelog, "1.2.0")!)[0]);
+	}
+
+	[Test]
+	public async Task WithoutARoleNoMessagePingsAnyone() =>
+		await Assert.That(ReleaseNotes.Messages(V120, ReleaseNotes.Section(Changelog, "1.2.0")!).Any(m => m.Contains("<@"))).IsFalse();
+
+	[Test]
+	public async Task WithARoleALongSectionStillSplitsIntoMessagesThatFitAndPingsOnce()
+	{
+		var entries = string.Join('\n', Enumerable.Range(1, 60).Select(n => $"- Entry {n} " + new string('x', 300)));
+		var section = $"### Added\n\n{entries}";
+
+		var parts = ReleaseNotes.Messages(V120, section, roleId: 42);
+
+		await Assert.That(parts.Count).IsGreaterThan(1);
+		await Assert.That(parts.All(part => part.Length <= ReleaseNotes.MessageLimit)).IsTrue();
+		await Assert.That(parts[0]).StartsWith("<@&42>\n## SharpMUSH 1.2.0 is out\n");
+		await Assert.That(parts.Count(part => part.Contains("<@&42>"))).IsEqualTo(1);
+		await Assert.That(string.Join('\n', parts)).EndsWith(section);
+	}
+
+	[Test]
 	public async Task AHeadingThatComesTwiceIsCountedOnce()
 	{
 		var counts = ReleaseNotes.Counts("### Changed\n\n- a\n\n### Added\n\n- b\n- c\n\n### Changed\n\n- d\n- e");

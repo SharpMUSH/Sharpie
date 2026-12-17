@@ -81,7 +81,7 @@ Whatever that saves goes back to members. Each question asked, Sharpie divides t
 
    They open no ports. They dial out to Discord, the Claude API and GitHub (to fetch the docs, refreshed every 6 hours). With a release channel set, they also read SharpMUSH's releases from GitHub's API every 10 minutes, and Docker Hub to see that a release's images are out.
 
-   To announce releases, set `Sharpie__ReleaseChannelId`. The first look after that only notes the newest release, so no past release is posted. Discord publishes at most 10 messages an hour from one announcement channel, and a long release can take more. Once Discord refuses, Sharpie still posts the rest in the channel but stops publishing them, and the log says which part it stopped at, so a moderator can press Publish on the rest later.
+   To announce releases, set `Sharpie__ReleaseChannelId`. The first look after that only notes the newest release, so no past release is posted. Discord publishes at most 10 messages an hour from one announcement channel, and a long release can take more. Once Discord refuses, Sharpie still posts the rest in the channel but stops publishing them, and the log says which part it stopped at, so a moderator can press Publish on the rest later. To ping a role with each release, set `Sharpie__ReleaseRoleId` to its id; only the first message pings it. The role must be mentionable, or Sharpie needs **Mention @everyone, @here and All Roles** in the release channel, or Discord drops the ping without an error.
 
 The ids come from Discord with Developer Mode on: right-click the server, the forum or the role and choose Copy ID.
 
@@ -110,6 +110,7 @@ Every setting lives under `Sharpie__` in `.env`:
 | `ReferenceCostUsd`, `MaxQuestionBoost` | 0.15, 3 | Cost per question the limits assume, and how far savings may raise them |
 | `NotesChannelId` | 0 | Channel for the weekly list of Helper notes; 0 posts none |
 | `ReleaseChannelId` | 0 | Channel where each SharpMUSH release is announced, best an announcement channel; 0 announces none |
+| `ReleaseRoleId` | 0 | Role the first message of each release announcement pings; 0 pings nobody |
 | `ReleaseCheckMinutes` | 10 | How often Sharpie looks for a new release |
 | `LogRetentionDays` | 30 | |
 | `IndexRefreshHours` | 6 | |

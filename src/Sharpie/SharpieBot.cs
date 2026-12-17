@@ -974,11 +974,12 @@ public sealed class SharpieBot(
 				logger.LogWarning("CHANGELOG.md at {Tag} has no section for it; announcing it without notes", release.Tag);
 			}
 
-			var messages = ReleaseNotes.Messages(release, section ?? "");
+			var messages = ReleaseNotes.Messages(release, section ?? "", options.ReleaseRoleId);
+			var ping = options.ReleaseRoleId == 0 ? AllowedMentions.None : new AllowedMentions { RoleIds = [options.ReleaseRoleId] };
 			var publishing = channel is INewsChannel;
 			for (var i = 0; i < messages.Count; i++)
 			{
-				var message = await channel.SendMessageAsync(messages[i], allowedMentions: AllowedMentions.None, flags: NoLinkPreviews);
+				var message = await channel.SendMessageAsync(messages[i], allowedMentions: i == 0 ? ping : AllowedMentions.None, flags: NoLinkPreviews);
 				if (i == 0)
 				{
 					// Marked once the first message is up, so a failure from here on never posts the release twice.

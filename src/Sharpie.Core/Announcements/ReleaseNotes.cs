@@ -99,13 +99,21 @@ public static partial class ReleaseNotes
 	/// <summary>
 	/// The announcement, split at line breaks into messages of up to <see cref="MessageLimit"/> characters, to post one
 	/// after another in the channel: the heading, then the whole section with its headings and formatting as the
-	/// changelog has them.
+	/// changelog has them. With a <paramref name="roleId"/>, the first message opens with a line that pings that role.
 	/// </summary>
-	public static IReadOnlyList<string> Messages(Release release, string section)
+	public static IReadOnlyList<string> Messages(Release release, string section, ulong roleId = 0)
 	{
 		var heading = Heading(release, section);
+		if (roleId != 0)
+		{
+			heading = $"{RoleMention(roleId)}\n{heading}";
+		}
+
 		return ReplyText.Split(section.Length == 0 ? heading : $"{heading}\n\n{section}", MessageLimit);
 	}
+
+	/// <summary>How Discord writes a mention of a role in a message.</summary>
+	public static string RoleMention(ulong roleId) => $"<@&{roleId}>";
 
 	/// <summary>
 	/// Each <c>### heading</c> of a section with the number of entries under it, in the order they first come. A
