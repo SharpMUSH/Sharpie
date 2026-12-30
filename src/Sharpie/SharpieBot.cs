@@ -940,8 +940,8 @@ public sealed class SharpieBot(
 	/// <summary>
 	/// Announces each engine release published since the last one announced, oldest first, once its images are on
 	/// Docker Hub: the version, the entry counts and the release link, then the release's whole changelog section,
-	/// as consecutive messages in the release channel. In an announcement channel each is published to the servers
-	/// that follow it, while Discord allows.
+	/// as consecutive messages in the release channel. In an announcement channel each is then published to the
+	/// servers that follow it, as fast as Discord allows.
 	/// </summary>
 	private async Task AnnounceReleasesAsync(CancellationToken stoppingToken)
 	{
@@ -976,31 +976,22 @@ public sealed class SharpieBot(
 
 			var messages = ReleaseNotes.Messages(release, section ?? "", options.ReleaseRoleId);
 			var ping = options.ReleaseRoleId == 0 ? AllowedMentions.None : new AllowedMentions { RoleIds = [options.ReleaseRoleId] };
-			var publishing = channel is INewsChannel;
-			for (var i = 0; i < messages.Count; i++)
-			{
-				var message = await channel.SendMessageAsync(messages[i], allowedMentions: i == 0 ? ping : AllowedMentions.None, flags: NoLinkPreviews);
-				if (i == 0)
+			await Announcement.PostAsync(
+				messages,
+				async (text, i) =>
 				{
-					// Marked once the first message is up, so a failure from here on never posts the release twice.
-					memory.ReleasesAnnouncedThrough = release.PublishedAt;
-				}
+					var message = await channel.SendMessageAsync(text, allowedMentions: i == 0 ? ping : AllowedMentions.None, flags: NoLinkPreviews);
+					if (i == 0)
+					{
+						// Marked once the first message is up, so a failure from here on never posts the release twice.
+						memory.ReleasesAnnouncedThrough = release.PublishedAt;
+					}
 
-				if (publishing)
-				{
-					try
-					{
-						await message.CrosspostAsync();
-					}
-					catch (Exception e) when (!stoppingToken.IsCancellationRequested)
-					{
-						// Discord publishes at most 10 messages an hour from one channel. The rest still go in the
-						// channel; following servers miss them unless a moderator presses Publish.
-						logger.LogWarning(e, "Publishing part {Part} of {Parts} of the SharpMUSH {Version} announcement failed; the rest are posted but not published", i + 1, messages.Count, release.Version);
-						publishing = false;
-					}
-				}
-			}
+					return message;
+				},
+				channel is INewsChannel ? message => message.CrosspostAsync(new RequestOptions { CancelToken = stoppingToken }) : null,
+				(i, e) => logger.LogWarning(e, "Publishing part {Part} of {Parts} of the SharpMUSH {Version} announcement failed; every part is posted, but this one and the later ones are not published", i + 1, messages.Count, release.Version),
+				stoppingToken);
 
 			logger.LogInformation("Announced SharpMUSH {Version} in {Parts} messages", release.Version, messages.Count);
 		}
