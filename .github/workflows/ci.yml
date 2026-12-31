@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Builds of main run one at a time, oldest first, so `latest` is always the newest merge's image.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
