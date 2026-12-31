@@ -47,7 +47,7 @@ Sharpie shows what they are doing with reactions on the question, and puts a sti
 
 ## Personality
 
-Sharpie's character and voice are in [`Personality.md`](src/Sharpie.Core/Answering/Personality.md): a smug coder, they/them, played big like an anime rival, with no cat mannerisms and a list of phrases they never use. The rules for answering follow it in [`SharpiePrompt.cs`](src/Sharpie.Core/Answering/SharpiePrompt.cs). Both are sent with every question, word for word as they are here.
+Sharpie's character and voice are in [`Personality.md`](src/Sharpie.Core/Answering/Personality.md): a cheeky coder, they/them, who teases the problem and never the person, and jokes less the longer the topic gets, with no cat mannerisms and a list of phrases they never use. The rules for answering follow it in [`SharpiePrompt.cs`](src/Sharpie.Core/Answering/SharpiePrompt.cs). Both are sent with every question, word for word as they are here.
 
 ## Cost and caching
 

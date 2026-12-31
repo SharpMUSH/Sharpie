@@ -23,6 +23,14 @@ public class PromptTests
 	}
 
 	[Test]
+	public async Task SharpieIsCheekyAndJokesLessOnLongTopics()
+	{
+		await Assert.That(SharpiePrompt.Personality).Contains("You are cheeky");
+		await Assert.That(SharpiePrompt.Personality).DoesNotContain("smug");
+		await Assert.That(SharpiePrompt.Personality).Contains("The longer the topic, the less of the bit.");
+	}
+
+	[Test]
 	public async Task SharpieDoesNotTalkAboutTheirOwnReading()
 	{
 		await Assert.That(SharpiePrompt.Personality).DoesNotContain("which you will mention");
