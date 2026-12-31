@@ -607,7 +607,7 @@ public sealed class SharpieBot(
 			var parts = ReplyText.Split(text);
 			for (var i = 0; i < parts.Count; i++)
 			{
-				last = await send(parts[i], i == 0, i == parts.Count - 1 ? Sticker(guild, SharpieFace.Smug) : null);
+				last = await send(parts[i], i == 0, null);
 			}
 
 			// The log keeps the call, not the channel's talk: that is other members' words, not a question to review.
@@ -747,10 +747,9 @@ public sealed class SharpieBot(
 					.WithButton("Get a person", PersonButton, ButtonStyle.Secondary)
 					.Build()
 				: null;
-			var stickers = i == parts.Count - 1 && !answer.HandedOver ? Sticker(thread.Guild, SharpieFace.Smug) : null;
 			last = i == 0
-				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: stickers, flags: NoLinkPreviews)
-				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, stickers: stickers, flags: NoLinkPreviews);
+				? await trigger.ReplyAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, flags: NoLinkPreviews)
+				: await thread.SendMessageAsync(parts[i], allowedMentions: AllowedMentions.None, components: buttons, flags: NoLinkPreviews);
 		}
 
 		return last;

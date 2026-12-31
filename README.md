@@ -37,7 +37,7 @@ Sharpie answers SharpMUSH questions in Discord. They read only the public docume
 
 ## Moods
 
-Sharpie shows what they are doing with reactions on the question, and puts a sticker on the messages they post.
+Sharpie shows what they are doing with reactions on the question, and puts a sticker on a hand-over or a limit message. Answers carry no sticker.
 
 | <img src="assets/moods/thinking.png" width="64" alt=""> | <img src="assets/moods/sweat.png" width="64" alt=""> | <img src="assets/moods/smug.png" width="64" alt=""> | <img src="assets/moods/sparkle.png" width="64" alt=""> |
 |:---:|:---:|:---:|:---:|
@@ -61,7 +61,7 @@ Whatever that saves goes back to members. Each question asked, Sharpie divides t
 2. **Invite them.** Open this URL with your application id:
    `https://discord.com/oauth2/authorize?client_id=<APP_ID>&scope=bot+applications.commands&permissions=309237992512`
    That grants View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History, Add Reactions and Use External Emojis. In `#sharpie-help`'s permissions, give their role Manage Posts (Discord's name for Manage Threads in a forum), so they can set tags on members' posts. Turn on "Allow anyone to @mention this role" for the Helper role, or a hand-over pings nobody.
-3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Sharpie uses `thinking`, `sweat`, `smug`, `sparkle`, `confused`, `sad`, `sleepy` and `annoyed`. The minimal pack in `discord-minimal/png-128` (`sharpie_min_…`) works too; Sharpie uses the main pack's emoji where both are uploaded. With neither, they use plain emoji. Reactions can only be emoji, but the server's Sharpie stickers go on the messages they post: an answer (`sharpie_smug`), the hand-over (`sharpie_confused`, `sharpie_sad` or `sharpie_sleepy`) and the too-many-questions reply (`sharpie_annoyed`). A sticker is matched by name, ignoring case, spaces and underscores, and the mood may come first, so `Sharpie Sleepy` and `Sleepy Sharpie` work too.
+3. **Emoji.** Upload the files in `assets/branding/sharpie/discord/png-128` from the SharpMUSH repository as server emoji, keeping their names (`sharpie_thinking`, `sharpie_sweat`, …). Sharpie uses `thinking`, `sweat`, `smug`, `sparkle`, `confused`, `sad`, `sleepy` and `annoyed`. The minimal pack in `discord-minimal/png-128` (`sharpie_min_…`) works too; Sharpie uses the main pack's emoji where both are uploaded. With neither, they use plain emoji. Reactions can only be emoji, but the server's Sharpie stickers go on the hand-over (`sharpie_confused`, `sharpie_sad` or `sharpie_sleepy`), the resting reply (`sharpie_sleepy`) and the too-many-questions reply (`sharpie_annoyed`). A sticker is matched by name, ignoring case, spaces and underscores, and the mood may come first, so `Sharpie Sleepy` and `Sleepy Sharpie` work too.
 4. **Forum and role.** Create a forum channel `#sharpie-help` with the tags Answered, Needs a person, Softcode, Setup and Import. Create a Helper role for the people who take over hand-offs.
 5. **API key.** In the Claude Console create a workspace for Sharpie, set its monthly spend limit to $150, and create a key in it.
 6. **Run it.** On the server:
@@ -105,7 +105,7 @@ Every setting lives under `Sharpie__` in `.env`:
 | `MonthlyLimitUsd`, `DailyLimitUsd` | 150, 15 | Checked before each question |
 | `QuestionsPerHour`, `QuestionsPerDay` | 20, 100 | Per member |
 | `Concurrency` | 3 | Questions answered at once |
-| `Stickers` | true | Add the mood's sticker to answers, hand-overs and limit messages |
+| `Stickers` | true | Add the mood's sticker to hand-overs and limit messages |
 | `KeepCacheWarm` | true | Renew the one-hour cache while the forum is quiet |
 | `ReferenceCostUsd`, `MaxQuestionBoost` | 0.15, 3 | Cost per question the limits assume, and how far savings may raise them |
 | `NotesChannelId` | 0 | Channel for the weekly list of Helper notes; 0 posts none |
