@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sharpie's answers no longer carry a sticker. Hand-overs and limit messages still do, and the reactions on the question are unchanged.
 - A release announcement of more than 10 messages is posted in the channel all at once. Sharpie used to stop for an hour after every 10 messages, because Discord publishes no more than that to following servers in an hour; now only the publishing waits.
 - With `Sharpie__ReleaseRoleId` set, the first message of each release announcement pings that role. The later messages ping nobody.
 - A GitHub, Docker Hub, Discord or Claude request that times out no longer stops Sharpie looking for releases, keeping the cache warm, refreshing the docs index or posting the weekly notes; it is logged and tried again at the next look. A question whose answer times out gets Sharpie's "can't think straight" reply, and a Helper in the forum, instead of no reply at all.
@@ -23,5 +24,5 @@
 - Each reply is checked for the wording in Wikipedia's "Signs of AI writing" and Sharpie's own list; a reply that uses any is sent back once to be rewritten.
 - The README opens with Sharpie's smug portrait and a table of their moods.
 - Every request carries the whole softcode guide in the cached prefix, so softcode answers follow it without searching for it.
-- An answer carries the server's smug Sharpie sticker, and the startup log names the stickers Sharpie found. A sticker may name the mood first, as in `Smug Sharpie`.
+- The startup log names the stickers Sharpie found. A sticker may name the mood first, as in `Sleepy Sharpie`.
 - The instructions and a map of every docs page stay in Claude's one-hour prompt cache, renewed while the forum is quiet, and the per-member limits grow when the last week's questions cost less than planned.
